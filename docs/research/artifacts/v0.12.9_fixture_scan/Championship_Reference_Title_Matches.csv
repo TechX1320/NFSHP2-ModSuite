@@ -1,0 +1,29 @@
+event_number,title,source,decoded_offset,encoding
+3,Ford TS50 Lap Knockout,FRONTEND/FRONTB.BUN,0x00D9761C,ascii
+4,Lotus Elise Challenge Race,FRONTEND/FRONTB.BUN,0x00D976D8,ascii
+5,National Forest Knockout,FRONTEND/FRONTB.BUN,0x00D97794,ascii
+6,Jaguar XKR Tournament,FRONTEND/FRONTB.BUN,0x00D97850,ascii
+7,BMW M5 Autumn Hill Climb,FRONTEND/FRONTB.BUN,0x00D9790C,ascii
+8,General Motors Time Trial,FRONTEND/FRONTB.BUN,0x00D979C8,ascii
+16,Ferrari 360 Sprint,FRONTEND/FRONTB.BUN,0x00D97FA8,ascii
+17,V8 Multi-Track Knockout,FRONTEND/FRONTB.BUN,0x00D98064,ascii
+19,Convertible Cruise Race,FRONTEND/FRONTB.BUN,0x00D981DC,ascii
+23,V12 Challenge Race,FRONTEND/FRONTB.BUN,0x00D984CC,ascii
+24,Porsche Autumn Time Trial,FRONTEND/FRONTB.BUN,0x00D98588,ascii
+26,Point-to-Point Knockout,FRONTEND/FRONTB.BUN,0x00D98700,ascii
+30,McLaren F1 LM Endurance Race,FRONTEND/FRONTB.BUN,0x00D989F0,ascii
+10,Point-to-Point Series,FRONTEND/FRONTB.BUN,0x00D99B79,ascii
+3,Ford TS50 Lap Knockout,FRONTEND/FRONTB.LZC,0x00D9761C,ascii
+4,Lotus Elise Challenge Race,FRONTEND/FRONTB.LZC,0x00D976D8,ascii
+5,National Forest Knockout,FRONTEND/FRONTB.LZC,0x00D97794,ascii
+6,Jaguar XKR Tournament,FRONTEND/FRONTB.LZC,0x00D97850,ascii
+7,BMW M5 Autumn Hill Climb,FRONTEND/FRONTB.LZC,0x00D9790C,ascii
+8,General Motors Time Trial,FRONTEND/FRONTB.LZC,0x00D979C8,ascii
+16,Ferrari 360 Sprint,FRONTEND/FRONTB.LZC,0x00D97FA8,ascii
+17,V8 Multi-Track Knockout,FRONTEND/FRONTB.LZC,0x00D98064,ascii
+19,Convertible Cruise Race,FRONTEND/FRONTB.LZC,0x00D981DC,ascii
+23,V12 Challenge Race,FRONTEND/FRONTB.LZC,0x00D984CC,ascii
+24,Porsche Autumn Time Trial,FRONTEND/FRONTB.LZC,0x00D98588,ascii
+26,Point-to-Point Knockout,FRONTEND/FRONTB.LZC,0x00D98700,ascii
+30,McLaren F1 LM Endurance Race,FRONTEND/FRONTB.LZC,0x00D989F0,ascii
+10,Point-to-Point Series,FRONTEND/FRONTB.LZC,0x00D99B79,ascii

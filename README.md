@@ -1,0 +1,98 @@
+# NFS HP2 PS2 Mod Suite
+
+> **Beta software. Keep an untouched game ISO and test generated images separately.**
+
+NFS HP2 PS2 Mod Suite is a Windows desktop application for researching and modifying the NTSC-U PlayStation 2 release of **Need for Speed: Hot Pursuit 2** (`SLUS-20362`). It provides guarded workflows for extracting a user-supplied retail ISO, editing supported data, applying reversible executable patches, and creating a separate modified ISO.
+
+Current release: **v0.13.0-beta.1**
+
+## What it includes
+
+- ISO archive extraction and workspace reuse
+- Built-in HP2 EA COMP/LZC decoding and encoding
+- GLOBALB car-data editing
+- Championship and Hot Pursuit event tools
+- Texture viewing/replacement and PS2 swizzle support
+- Car geometry and track research/export tools
+- Traffic-car compatibility and reversible SLUS patch management
+- Original-byte validation, backups, transactional writes, and patch reports
+
+Confirmed and experimental functionality is labeled separately. The Developer Debug Menu, L3 Reset Car remap, and helicopter barrel-to-spike payload patch have been confirmed in PCSX2. Failed developer-camera activation experiments are archived and are not offered as release options.
+
+## Supported game
+
+- Platform: PlayStation 2
+- Region: NTSC-U
+- Serial: `SLUS-20362`
+- Clean executable SHA-256 expected by the patch registry: `7335b8ed479481082c648958f4b5be4da65b74d042d0ab2f5237df801eafacc2`
+
+Other regional or revised executables are not supported by the current SLUS patch registry.
+
+## Legal and safety notice
+
+This project is an unaffiliated fan-made modding utility. It is not endorsed by Electronic Arts, Black Box, Sony, or PCSX2. **No game ISO, executable, BIOS, extracted game asset, or proprietary SDK material is included.** Users must supply their own legally obtained copy of the game.
+
+The suite creates a separate output ISO and does not intentionally overwrite the selected source ISO. Even so, keep an independent clean backup and review every output path before writing.
+
+## Quick start
+
+1. Download and extract the Windows portable release, or build it on Windows using `build_windows.bat`.
+2. Download Ekey's `NFS.BIN.Tool` separately from its official project and keep `NFS.Unpacker.exe` beside its complete `Projects` folder.
+3. Launch the suite and use **Tools → Set NFS.Unpacker** to select the executable.
+4. Open your clean NTSC-U ISO.
+5. Run **Extract ISO archives**, then **Unpack ZZDATA**.
+6. Edit files inside the active workspace and save through the suite.
+7. Use **Create ISO** and choose a new output filename.
+8. Review the build report before testing the result in PCSX2 or on hardware.
+
+Settings, logs, tool paths, and new workspaces are stored under `%LOCALAPPDATA%\NFSHP2-Mod-Suite` by default. Set `NFSHP2_MOD_SUITE_HOME` to override that location.
+
+## External tools
+
+`NFS.Unpacker` is required only for the initial ZZDATA extraction. It is not bundled because the upstream repository does not publish an explicit redistribution license in its root. The suite's normal LZC and ISO creation paths are built in; QuickBMS, pyBIG, NFS.Packer, and CD/DVDGen are not required.
+
+See [tools/README.md](tools/README.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Documentation
+
+- [User Documentation Home](docs/user-guide/README.md)
+- [Installation and First Launch](docs/user-guide/INSTALLATION.md)
+- [Safe ISO Workflow](docs/user-guide/WORKFLOW.md)
+- [Game Texture Replacement](docs/tabs/GAME_TEXTURES.md)
+- [Main Tab Reference](docs/README.md#main-tab-reference)
+- [Game Patches](docs/guides/GAME_PATCHES.md)
+- [Troubleshooting](docs/guides/TROUBLESHOOTING.md)
+- [Known Issues](KNOWN_ISSUES.md)
+- [Release Notes](docs/release-notes/v0.13.0-beta.1.md)
+- [Credits](docs/developer/CREDITS.md)
+
+## Building from source
+
+Recommended: 64-bit Python 3.11 or 3.12 on Windows.
+
+```bat
+py -3.11 -m venv .venv
+.venv\Scripts\python -m pip install --upgrade pip
+.venv\Scripts\python -m pip install -r requirements-dev.txt
+.venv\Scripts\python -m pytest -q
+build_windows.bat
+```
+
+PyInstaller is not a cross-compiler. Build the Windows executable on Windows.
+
+## Reporting bugs
+
+Use the GitHub bug-report template. Include:
+
+- Mod Suite version
+- Windows version
+- Game serial/region
+- The relevant session log from `%LOCALAPPDATA%\NFSHP2-Mod-Suite\logs`
+- The generated build or patch report
+- Exact reproduction steps
+
+Do not upload ISOs, SLUS executables, BIOS files, or extracted copyrighted assets.
+
+## Project status
+
+This is a public beta intended for technically comfortable modders and testers. Several research-oriented editors remain incomplete or require independent gameplay validation. See `KNOWN_ISSUES.md` before distributing a generated mod.

@@ -1,0 +1,6 @@
+score,relative_path,file_size,decoded_size,compressed,dictionary,string_hits,reference_title_matches,structural_clues,reasons
+783,__Unknown/CEA9F930,207280,207280,False,True,230,0,,path contains CEA9F930 (+60) | 1 string hit(s) for 'eventtreech' (+120) | 1 string hit(s) for 'eventtreehp' (+70) | 31 string hit(s) for 'trackdescriptiontype' (+55) | 72 string hit(s) for 'chevtreetype' (+65) | 31 string hit(s) for 'eventtype' (+50) | 24 string hit(s) for 'unlockcartype' (+45) | 19 string hit(s) for 'unlocktracktype' (+50) | 2 string hit(s) for 'reward' (+14) | 1 string hit(s) for 'unlocked' (+8) | 43 string hit(s) for 'tournament' (+28) | 6 string hit(s) for 'knockout' (+18) | recognized CEA9F930 speech/event dictionary (+200)
+117,[external-fixture]/SLUS_203(2).62,2321608,2321608,False,False,160,0,,4 string hit(s) for 'championship' (+31) | 14 string hit(s) for 'reward' (+32) | 10 string hit(s) for 'unlocked' (+26) | 1 string hit(s) for 'single race' (+8) | 7 string hit(s) for 'knockout' (+20)
+14,__Unknown/B9819E5A,2304,2304,False,False,2,0,,2 string hit(s) for 'reward' (+14)
+12,__Unknown/68645B6E,57888,57888,False,False,1,0,,1 string hit(s) for 'reward' (+12)
+12,__Unknown/E2F0CC8A,6025080,6025080,False,False,1,0,,1 string hit(s) for 'reward' (+12)

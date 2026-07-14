@@ -1,0 +1,51 @@
+name: Bug report
+description: Report a reproducible Mod Suite problem
+title: "[Bug]: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Do not upload game ISOs, SLUS files, BIOS files, or extracted copyrighted assets.
+  - type: input
+    id: version
+    attributes:
+      label: Mod Suite version
+      placeholder: 0.13.0-beta.1
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Windows version
+    validations:
+      required: true
+  - type: dropdown
+    id: region
+    attributes:
+      label: Game region / serial
+      options: [NTSC-U SLUS-20362, Other / unsupported]
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction steps
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized log/report excerpts
+      description: Remove personal paths when desired. Do not attach copyrighted game data.

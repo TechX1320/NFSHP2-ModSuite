@@ -1,0 +1,33 @@
+event_number,record_offset,internal_name,event_type_code,event_type,class_tier,race_count,race_config_indices,opponent_count,opponent_indices,title_string_id,description_string_id,completion_rule
+1,0x00D9749C,Class 5 Parkland Race,0,Single Race,5,1,0,4,0 | 1 | 2 | 3,0x00011170,0x000111B0,Finish 2nd or better
+2,0x00D97558,Mercedes CL55 Mediterranean Tim,1,Circuit Time Trial,5,1,1,0,,0x00011171,0x000111B1,"Beat 12:20.000 (740,000 ms)"
+3,0x00D97614,Ford TS50 Lap Knockout,2,Lap Knockout,5,1,2,4,4 | 5 | 6 | 7,0x00011172,0x000111B2,Finish 1st / win
+4,0x00D976D0,Lotus Elise Challenge Race,0,Single Race,5,1,3,6,8 | 9 | 10 | 11 | 12 | 13,0x00011173,0x000111B3,Finish 2nd or better
+5,0x00D9778C,National Forest Knockout,3,Knockout Race,5,1,4,3,14 | 15 | 16,0x00011174,0x000111B4,Finish 1st / win
+6,0x00D97848,Jaguar XKR Tournament,4,Tournament,4,3,5 | 6 | 7,7,17 | 18 | 19 | 19 | 20 | 21 | 22,0x00011175,0x000111B5,Finish 3rd or better
+7,0x00D97904,BMW M5 Autumn Hill Climb,0,Single Race,4,1,8,7,23 | 24 | 25 | 26 | 27 | 28 | 29,0x00011176,0x000111B6,Finish 1st / win
+8,0x00D979C0,General Motors Time Trial,1,Circuit Time Trial,5,1,9,0,,0x00011177,0x000111B7,"Beat 14:00.000 (840,000 ms)"
+9,0x00D97A7C,U.K. vs. Germany Invitational T,4,Tournament,4,5,10 | 11 | 12 | 13 | 14,6,30 | 31 | 32 | 33 | 19 | 34,0x00011178,0x000111B8,Finish 2nd or better
+10,0x00D97B38,Class 4 Tournament,4,Tournament,4,5,15 | 16 | 17 | 18 | 19,5,17 | 35 | 25 | 19 | 36,0x00011179,0x000111B9,Finish 2nd or better
+11,0x00D97BF4,Holden HSV Time Trial,1,Circuit Time Trial,4,1,20,0,,0x0001117A,0x000111BA,"Beat 12:40.000 (760,000 ms)"
+12,0x00D97CB0,U.S. vs. U.K. Single Track Knoc,3,Knockout Race,3,1,21,4,37 | 38 | 39 | 40,0x0001117B,0x000111BB,Finish 1st / win
+13,0x00D97D6C,European Invitational Tournamen,2,Lap Knockout,3,1,22,5,41 | 42 | 43 | 44 | 45,0x0001117C,0x000111BC,Finish 1st / win
+14,0x00D97E28,Class 4 Mediterrean Multi-Track,3,Knockout Race,4,3,23 | 24 | 25,3,46 | 47 | 48,0x0001117D,0x000111BD,Finish 1st / win
+15,0x00D97EE4,Ferrari vs. Ford Showdown,4,Tournament,3,4,26 | 27 | 28 | 29,6,49 | 37 | 38 | 50 | 41 | 51,0x0001117E,0x000111BE,Finish 1st / win
+16,0x00D97FA0,Ferrari 360 Sprint,0,Single Race,3,1,30,7,52 | 53 | 41 | 54 | 55 | 56 | 57,0x0001117F,0x000111BF,Finish 1st / win
+17,0x00D9805C,V8 Multi-Track Knockout,3,Knockout Race,3,6,31 | 32 | 33 | 34 | 35 | 12,6,37 | 49 | 54 | 50 | 58 | 59,0x00011180,0x000111C0,Finish 2nd or better
+18,0x00D98118,400 BHP+ Tournament,4,Tournament,3,6,36 | 37 | 38 | 39 | 40 | 41,7,53 | 60 | 61 | 58 | 62 | 63 | 64,0x00011181,0x000111C1,Finish 2nd or better
+19,0x00D981D4,Convertible Cruise Race,0,Single Race,3,1,42,4,65 | 66 | 67 | 68,0x00011182,0x000111C2,Finish 1st / win
+20,0x00D98290,Aussie Rules Challenge Race,2,Lap Knockout,4,1,43,5,69 | 70 | 71 | 72 | 73,0x00011183,0x000111C3,Finish 1st / win
+21,0x00D9834C,Murcielago Race,0,Single Race,2,1,23,7,74 | 75 | 76 | 77 | 78 | 79 | 80,0x00011184,0x000111C4,Finish 1st / win
+22,0x00D98408,V10 Alpine Challenge Race,2,Lap Knockout,2,1,44,4,81 | 82 | 83 | 84,0x00011185,0x000111C5,Finish 1st / win
+23,0x00D984C4,V12 Challenge Race,0,Single Race,2,1,45,6,85 | 86 | 87 | 77 | 88 | 89,0x00011186,0x000111C6,Finish 1st / win
+24,0x00D98580,Porsche Autumn Time Trial,1,Circuit Time Trial,2,1,46,0,,0x00011187,0x000111C7,"Beat 14:00.000 (840,000 ms)"
+25,0x00D9863C,Muscle Car Challenge Multi-Trac,3,Knockout Race,2,6,47 | 48 | 49 | 50 | 51 | 27,6,90 | 91 | 92 | 93 | 94 | 95,0x00011188,0x000111C8,Finish 2nd or better
+26,0x00D986F8,Point-to-Point Knockout,3,Knockout Race,2,5,52 | 53 | 54 | 55 | 56,5,96 | 97 | 98 | 99 | 100,0x00011189,0x000111C9,Finish 1st / win
+27,0x00D987B4,Lamborghini New vs. Old Point-t,4,Tournament,2,4,57 | 58 | 59 | 60,7,101 | 102 | 103 | 104 | 105 | 106 | 100,0x0001118A,0x000111CA,Finish 1st / win
+28,0x00D98870,McLaren F1 Invitational Tournam,4,Tournament,1,7,47 | 61 | 28 | 50 | 62 | 63 | 29,7,107 | 108 | 109 | 110 | 111 | 112 | 113,0x0001118B,0x000111CB,Finish 1st / win
+29,0x00D9892C,Mercedes CLK-GTR Invitational R,0,Single Race,1,1,64,7,114 | 114 | 115 | 115 | 116 | 116 | 117,0x0001118C,0x000111CC,Finish 1st / win
+30,0x00D989E8,McLaren F1 LM Endurance Race,0,Single Race,1,1,65,7,118 | 119 | 120 | 121 | 122 | 123 | 124,0x0001118D,0x000111CD,Finish 1st / win
+31,0x00D98AA4,Open Endurance Race,0,Single Race,1,1,66,6,125 | 126 | 127 | 128 | 129 | 130,0x0001118E,0x000111CE,Finish 1st / win
+32,0x00D98B60,The Ultimate Event,0,Single Race,1,1,67,1,131,0x000111AE,0x000111EE,Finish 1st / win

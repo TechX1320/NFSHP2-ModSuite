@@ -1,0 +1,39 @@
+{
+  "clean_textures_sha256": "e0a863495e126b9a2290bbfa636bfaf900b42f4aeb4aeecd7e81f75f1718c5a1",
+  "shadow_only_sha256": "eb637f56bfe7c71f0f115e27cadfd7c9f9cd7bda25c2e1038d198fd0d1c3cae1",
+  "current_skin_modified_sha256": "d631bd0b399aef016e822c48bfd92e03014104b7de8b52cbb58a4dde10020b7c",
+  "manifest_texture_sha256": "eb637f56bfe7c71f0f115e27cadfd7c9f9cd7bda25c2e1038d198fd0d1c3cae1",
+  "current_diff_bytes_vs_clean": 89866,
+  "geometry_bin_sha256": "b8fafc8b030d3748eaf188937776d666dc5b10345ca1f781991112030cb272d5",
+  "geometry_lzc_sha256": "c1829688ba41c88e4fe807cbbbbfdb9754ad5856ba4a79355ad737a04e993ff9",
+  "geometry_lzc_decompresses_to_bin": true,
+  "geometry_model_count": 14,
+  "material_references": {
+    "VAUXHALL_SKIN1": {
+      "name_hash": "0x1C22CD09",
+      "count": 6,
+      "models": [
+        "VAUXHALL_A",
+        "VAUXHALL_SIDE_MIRROR_LE",
+        "VAUXHALL_SIDE_MIRROR_RI",
+        "VAUXHALL_B",
+        "VAUXHALL_C",
+        "VAUXHALL_D"
+      ]
+    },
+    "VAUXHALL_SKIN2": {"name_hash": "0x1C22CD0A", "count": 0},
+    "VAUXHALL_SKIN2B": {"name_hash": "0xA07C6E8C", "count": 0},
+    "VAUXHALL_SHADOWIG": {"name_hash": "0xB7159B39", "count": 0},
+    "VAUXHALL_SHADOWFE": {"name_hash": "0xB7159AD4", "count": 0}
+  },
+  "confirmed": [
+    "The current attached skin-modified TEXTURES.BIN was not the texture hash recorded in the attached Fast Test manifest.",
+    "The supplied Vauxhall geometry contains material hash references, not duplicated car-skin image data.",
+    "The base body material references VAUXHALL_SKIN1."
+  ],
+  "inferred_not_yet_runtime_proven": [
+    "Numbered SKIN2 through SKIN9 records are selected by runtime skin substitution.",
+    "The B record is a lower-resolution companion used at another detail level.",
+    "SHADOWIG means in-game and SHADOWFE means front-end."
+  ]
+}

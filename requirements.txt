@@ -1,0 +1,2 @@
+# Optional feature dependency used for .7z community car-package inspection.
+py7zr>=1.1.3,<2

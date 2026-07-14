@@ -1,0 +1,29 @@
+NFS HP2 PS2 Mod Suite v0.12.16 - Real FRONTB Integration QA
+
+Input: clean supplied FRONTB.BUN/LZC pair (game payloads not included in release)
+Edit: Championship Event 1
+  Track: 0x0C National Forest -> 0x0D Scenic Drive
+  Completion: Finish 2nd or better -> Finish 4th or better
+
+Decoded event evidence:
+  Event record offset: 0x00D9749C
+  Race config offset:  0x00D971C4
+  Result track:        0x0D Scenic Drive
+  Result completion:   Finish 4th or better
+
+Binary validation:
+  Decoded BUN bytes changed: 2
+  FRONTB.BUN size:            14,385,132 bytes (unchanged)
+  FRONTB.LZC size:            6,482,490 bytes (unchanged)
+  decompress(new LZC) == new BUN: PASS
+  Standard BUN/LZC .bak baselines created: PASS
+
+Synthetic ZDIR/Fast Test integration using the real supplied file payloads:
+  FRONTB.BUN resolved and patched: PASS
+  FRONTB.LZC resolved and patched: PASS
+  Final ISO FRONTB.BUN matches workspace: PASS
+  Final ISO FRONTB.LZC matches workspace: PASS
+  decompress(ISO LZC) == ISO BUN: PASS
+  Manifest recorded both files: PASS
+
+Runtime confirmation in PCSX2 remains required.

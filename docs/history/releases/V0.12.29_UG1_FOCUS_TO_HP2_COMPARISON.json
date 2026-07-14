@@ -1,0 +1,354 @@
+{
+  "source_package": {
+    "source": "FocusSedanUG1.7z",
+    "geometry": {
+      "path": "FOCUS/GEOMETRY.BIN",
+      "file_size": 3764352,
+      "declared_size": 3764344,
+      "mesh_count": 15,
+      "total_vertices": 86981,
+      "total_faces": 103546,
+      "meshes": [
+        {
+          "name": "FOCUS_KITW01_BODY_A",
+          "source_offset": 640,
+          "chunk_size": 727500,
+          "vertex_count": 16635,
+          "face_count": 21295,
+          "material_count": 6,
+          "vertex_prefix_size": 108,
+          "face_prefix_size": 2
+        },
+        {
+          "name": "FOCUS_STYLE01_ROOF_A",
+          "source_offset": 728192,
+          "chunk_size": 41752,
+          "vertex_count": 950,
+          "face_count": 1172,
+          "material_count": 2,
+          "vertex_prefix_size": 32,
+          "face_prefix_size": 0
+        },
+        {
+          "name": "FOCUS_STYLE09_ROOF_A",
+          "source_offset": 770048,
+          "chunk_size": 93344,
+          "vertex_count": 2184,
+          "face_count": 2350,
+          "material_count": 3,
+          "vertex_prefix_size": 68,
+          "face_prefix_size": 4
+        },
+        {
+          "name": "FOCUS_STYLE08_ROOF_A",
+          "source_offset": 863488,
+          "chunk_size": 93344,
+          "vertex_count": 2184,
+          "face_count": 2350,
+          "material_count": 3,
+          "vertex_prefix_size": 68,
+          "face_prefix_size": 4
+        },
+        {
+          "name": "FOCUS_KIT00_WHEEL_A",
+          "source_offset": 956928,
+          "chunk_size": 30888,
+          "vertex_count": 730,
+          "face_count": 656,
+          "material_count": 3,
+          "vertex_prefix_size": 120,
+          "face_prefix_size": 4
+        },
+        {
+          "name": "FOCUS_STYLE07_ROOF_A",
+          "source_offset": 987904,
+          "chunk_size": 93344,
+          "vertex_count": 2184,
+          "face_count": 2350,
+          "material_count": 3,
+          "vertex_prefix_size": 68,
+          "face_prefix_size": 4
+        },
+        {
+          "name": "FOCUS_STYLE06_ROOF_A",
+          "source_offset": 1081344,
+          "chunk_size": 93344,
+          "vertex_count": 2184,
+          "face_count": 2350,
+          "material_count": 3,
+          "vertex_prefix_size": 68,
+          "face_prefix_size": 4
+        },
+        {
+          "name": "FOCUS_STYLE05_ROOF_A",
+          "source_offset": 1174784,
+          "chunk_size": 93344,
+          "vertex_count": 2184,
+          "face_count": 2350,
+          "material_count": 3,
+          "vertex_prefix_size": 68,
+          "face_prefix_size": 4
+        },
+        {
+          "name": "FOCUS_BASE_A",
+          "source_offset": 1268224,
+          "chunk_size": 873744,
+          "vertex_count": 20676,
+          "face_count": 21395,
+          "material_count": 5,
+          "vertex_prefix_size": 20,
+          "face_prefix_size": 14
+        },
+        {
+          "name": "FOCUS_STYLE04_ROOF_A",
+          "source_offset": 2142080,
+          "chunk_size": 41752,
+          "vertex_count": 950,
+          "face_count": 1172,
+          "material_count": 2,
+          "vertex_prefix_size": 32,
+          "face_prefix_size": 0
+        },
+        {
+          "name": "FOCUS_KIT00_BODY_A",
+          "source_offset": 2183936,
+          "chunk_size": 727372,
+          "vertex_count": 16635,
+          "face_count": 21295,
+          "material_count": 5,
+          "vertex_prefix_size": 44,
+          "face_prefix_size": 14
+        },
+        {
+          "name": "FOCUS_STYLE03_ROOF_A",
+          "source_offset": 2911360,
+          "chunk_size": 41752,
+          "vertex_count": 950,
+          "face_count": 1172,
+          "material_count": 2,
+          "vertex_prefix_size": 32,
+          "face_prefix_size": 0
+        },
+        {
+          "name": "FOCUS_KITW02_BODY_A",
+          "source_offset": 2953216,
+          "chunk_size": 727372,
+          "vertex_count": 16635,
+          "face_count": 21295,
+          "material_count": 5,
+          "vertex_prefix_size": 44,
+          "face_prefix_size": 14
+        },
+        {
+          "name": "FOCUS_KIT00_ROOF_A",
+          "source_offset": 3680640,
+          "chunk_size": 41752,
+          "vertex_count": 950,
+          "face_count": 1172,
+          "material_count": 2,
+          "vertex_prefix_size": 32,
+          "face_prefix_size": 0
+        },
+        {
+          "name": "FOCUS_STYLE02_ROOF_A",
+          "source_offset": 3722496,
+          "chunk_size": 41752,
+          "vertex_count": 950,
+          "face_count": 1172,
+          "material_count": 2,
+          "vertex_prefix_size": 32,
+          "face_prefix_size": 0
+        }
+      ],
+      "metadata_chunks": 1,
+      "padding_chunks": 16
+    },
+    "textures_path": "FOCUS/TEXTURES.BIN",
+    "textures_size": 422104,
+    "textures_magic": 3006267392,
+    "vinyls_path": "FOCUS/VINYLS.BIN",
+    "vinyls_size": 16630644,
+    "package_files": [
+      "FOCUS/GEOMETRY.BIN",
+      "FOCUS/TEXTURES.BIN",
+      "FOCUS/VINYLS.BIN",
+      "Images/1.png",
+      "Images/2.png",
+      "Images/3.png",
+      "Images/4.png",
+      "NFS-CfgInstaller.exe",
+      "Readme.txt",
+      "ff.u1car"
+    ]
+  },
+  "hp2_target": {
+    "name": "VAUXHALL / OPEL research target",
+    "model_count": 14,
+    "total_vertices": 14169,
+    "total_triangles": 8259,
+    "models": [
+      {
+        "name": "VAUXHALL_A",
+        "vertices": 6125,
+        "triangles": 3755,
+        "materials": 6,
+        "draw_packets": 222,
+        "object_hash": "0xFE5FF0C4"
+      },
+      {
+        "name": "VAUXHALL_TIRE_FRONT_A",
+        "vertices": 888,
+        "triangles": 508,
+        "materials": 3,
+        "draw_packets": 32,
+        "object_hash": "0x5F2D64DF"
+      },
+      {
+        "name": "VAUXHALL_SIDE_MIRROR_LE",
+        "vertices": 106,
+        "triangles": 64,
+        "materials": 1,
+        "draw_packets": 5,
+        "object_hash": "0xF8046BAC"
+      },
+      {
+        "name": "VAUXHALL_SIDE_MIRROR_RI",
+        "vertices": 120,
+        "triangles": 64,
+        "materials": 1,
+        "draw_packets": 5,
+        "object_hash": "0xF900A8BF"
+      },
+      {
+        "name": "VAUXHALL_B",
+        "vertices": 3318,
+        "triangles": 1866,
+        "materials": 6,
+        "draw_packets": 122,
+        "object_hash": "0xFE5FF0C5"
+      },
+      {
+        "name": "VAUXHALL_C",
+        "vertices": 1671,
+        "triangles": 937,
+        "materials": 8,
+        "draw_packets": 74,
+        "object_hash": "0xFE5FF0C6"
+      },
+      {
+        "name": "VAUXHALL_D",
+        "vertices": 498,
+        "triangles": 258,
+        "materials": 1,
+        "draw_packets": 18,
+        "object_hash": "0xFE5FF0C7"
+      },
+      {
+        "name": "VAUXHALL_TIRE_FRONT_C",
+        "vertices": 298,
+        "triangles": 162,
+        "materials": 2,
+        "draw_packets": 11,
+        "object_hash": "0x5F2D64E1"
+      },
+      {
+        "name": "VAUXHALL_TIRE_FRONT_B",
+        "vertices": 472,
+        "triangles": 238,
+        "materials": 2,
+        "draw_packets": 18,
+        "object_hash": "0x5F2D64E0"
+      },
+      {
+        "name": "VAUXHALL_SCUFFS",
+        "vertices": 553,
+        "triangles": 337,
+        "materials": 1,
+        "draw_packets": 20,
+        "object_hash": "0x9FF21FAD"
+      },
+      {
+        "name": "VAUXHALL_BRAKE_FRONT",
+        "vertices": 28,
+        "triangles": 18,
+        "materials": 1,
+        "draw_packets": 1,
+        "object_hash": "0x03D56F50"
+      },
+      {
+        "name": "VAUXHALL_LICENSE_PLATE_",
+        "vertices": 4,
+        "triangles": 2,
+        "materials": 1,
+        "draw_packets": 1,
+        "object_hash": "0xF7BA9FA4"
+      },
+      {
+        "name": "VAUXHALL_WHEEL_BLUR",
+        "vertices": 4,
+        "triangles": 2,
+        "materials": 1,
+        "draw_packets": 1,
+        "object_hash": "0xDAA2B64C"
+      },
+      {
+        "name": "VAUXHALL_WIPER_RIGHT",
+        "vertices": 84,
+        "triangles": 48,
+        "materials": 1,
+        "draw_packets": 3,
+        "object_hash": "0x0359FEE7"
+      }
+    ]
+  },
+  "format_comparison": {
+    "ug1_geometry_magic": "0x80134000",
+    "hp2_model_container": "0x80034002 inside 0x80034000",
+    "ug1_vertex_storage": "Interleaved 36-byte PC vertices (position, normal, RGBA, UV)",
+    "hp2_vertex_storage": "PS2 VIF1 UNPACK streams, structure-of-arrays, per-draw packets",
+    "ug1_faces": "16-bit indexed triangle-list records",
+    "hp2_faces": "Per-packet triangle strips encoded for the PS2 VU program",
+    "ug1_texture_magic": "0xB3300000",
+    "hp2_texture_magic": "0xB0300001",
+    "ug1_texture_location": "Per-car TEXTURES.BIN plus VINYLS.BIN",
+    "hp2_texture_location": "Shared ZZDATA/CARS/TEXTURES.BIN car texture pack",
+    "direct_file_swap_supported": false
+  },
+  "candidate_mapping": {
+    "ug1_body_candidates": [
+      "FOCUS_KITW01_BODY_A",
+      "FOCUS_BASE_A",
+      "FOCUS_KIT00_BODY_A",
+      "FOCUS_KITW02_BODY_A"
+    ],
+    "hp2_body_lods": [
+      "VAUXHALL_A",
+      "VAUXHALL_TIRE_FRONT_A",
+      "VAUXHALL_B",
+      "VAUXHALL_C",
+      "VAUXHALL_D",
+      "VAUXHALL_TIRE_FRONT_C",
+      "VAUXHALL_TIRE_FRONT_B"
+    ],
+    "recommended_first_source": "FOCUS_BASE_A",
+    "recommended_first_target": "VAUXHALL_A"
+  },
+  "converter_feasibility": {
+    "verdict": "Plausible through a real mesh compiler; not by copying or lightly rewriting GEOMETRY.BIN.",
+    "completed_building_blocks": [
+      "UG1 package and mesh inventory",
+      "HP2 PS2 model/VIF decoding",
+      "HP2 component OBJ export",
+      "HP2 same-topology OBJ writeback",
+      "Verified GEOMETRY.LZC/BIN pair compression and synchronization"
+    ],
+    "missing_building_blocks": [
+      "Arbitrary-topology HP2 PS2 draw-packet and triangle-strip compiler",
+      "Automatic material/texture-hash mapping into the shared HP2 car texture pack",
+      "LOD generation or source-to-target LOD assignment",
+      "Part/pivot mapping for mirrors, wheels, brakes, scuffs, plate and wipers",
+      "Bounds, collision expectations and wheel-fitment normalization",
+      "Texture conversion from UG1 PC TexturePack/Vinyl layouts to HP2 PS2 formats"
+    ]
+  }
+}

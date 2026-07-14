@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv*/
+
+# Build output
+build/
+dist/
+release/
+*.spec.bak
+*.log
+
+# User data and game material
+settings.json
+workspace/
+workspaces/
+*.iso
+*.bin
+*.lzc
+*.bun
+SLUS_*
+SYSTEM.CNF
+*.pnach
+*.xdelta
+*.xdelta3
+*.hp2patch
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini

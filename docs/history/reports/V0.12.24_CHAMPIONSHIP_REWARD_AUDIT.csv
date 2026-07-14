@@ -1,0 +1,21 @@
+event,title,reward_index,reward_type,object_id,variant,reward_label,requirement_type,requirement,completion_type,completion_value,raw_hex
+1,National Forest Challenge,0,Track,12,0,National Forest,Position,Finish 1,1,2,01 0C 00 00 00000001
+2,CL55 AMG Mediterranean Time Trial,1,Car,43,1,Mercedes CL55 AMG,Time,12:20.000,2,740000,00 2B 01 00 000B4AA0
+3,Ford TS50 Lap Knockout,2,Car,13,1,Ford TS50,Position,Finish 1,1,1,00 0D 01 00 00000001
+4,Lotus Elise Challenge Race,3,Track,11,1,Coastal Parklands II,Position,Finish 1,1,2,01 0B 01 00 00000001
+6,Jaguar XKR Tournament,4,Track,13,1,Scenic Drive II,Position,Finish 1,1,3,01 0D 01 00 00000001
+8,General Motors Time Trial,5,Track,61,1,Island Outskirts II,Time,14:00.000,2,840000,01 3D 01 00 000CD140
+9,U.K. vs Germany Tournament,6,Track,23,1,Rocky Canyons II,Position,Finish 1,1,2,01 17 01 00 00000001
+11,Outback Time Trial,7,Track,22,0,Outback,Time,12:40.000,2,760000,01 16 00 00 000B98C0
+14,Mediterranean Knockout,8,Track,33,1,Mediterranean Paradise II,Position,Finish 1,1,1,01 21 01 00 00000001
+16,Ferrari 360 Sprint,9,Car,21,1,Ferrari 360 Spider,Position,Finish 1,1,1,00 15 01 00 00000001
+18,400 BHP+ Tournament,10,Car,29,1,Aston Martin V12 Vanquish,Position,Finish 1,1,2,00 1D 01 00 00000001
+21,Lamborghini Murcielago Race,11,Car,47,1,Lamborghini Murcielago,Position,Finish 1,1,1,00 2F 01 00 00000001
+22,V10 Alpine Lap Knockout,12,Track,42,1,Alpine Trail II,Position,Finish 1,1,1,01 2A 01 00 00000001
+24,Porsche Autumn Time Trial,13,Track,41,1,Fall Winds II,Time,14:00.000,2,840000,01 29 01 00 000CD140
+25,Muscle Car Knockout,14,Track,21,1,Wild Water II,Position,Finish 1,1,2,01 15 01 00 00000001
+26,Point-to-Point Knockout,15,Car,17,1,Porsche Carrera GT,Position,Finish 1,1,1,00 11 01 00 00000001
+27,Lamborghini Past vs Present,16,Track,23,0,Rocky Canyons,Position,Finish 1,1,1,01 17 00 00 00000001
+28,McLaren F1 Invitational Tournament,17,Track,63,1,Tropical Sunset II,Position,Finish 1,1,1,01 3F 01 00 00000001
+29,Mercedes CLK-GTR Invitational Race,18,Track,63,0,Tropical Sunset,Position,Finish 1,1,1,01 3F 00 00 00000001
+30,McLaren F1 LM Endurance Race,19,Car,9,1,McLaren F1 LM,Position,Finish 1,1,1,00 09 01 00 00000001
