@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+pytest.importorskip("slus_game_patches", exc_type=ModuleNotFoundError)
 from slus_game_patches import (
     LEGACY_CLEANUP_OPERATIONS,
     PATCH_GROUPS,

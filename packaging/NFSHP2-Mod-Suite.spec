@@ -9,7 +9,6 @@ from app_metadata import PACKAGE_BASENAME
 
 hiddenimports = ["py7zr"]
 datas = [
-    (str(PROJECT_ROOT / "scripts" / "data"), "scripts/data"),
     (str(PROJECT_ROOT / "docs" / "user-guide"), "docs/user-guide"),
     (str(PROJECT_ROOT / "docs" / "developer" / "CREDITS.md"), "docs/developer"),
     (str(PROJECT_ROOT / "README.md"), "."),
@@ -18,6 +17,9 @@ datas = [
     (str(PROJECT_ROOT / "KNOWN_ISSUES.md"), "."),
     (str(PROJECT_ROOT / "tools" / "README.md"), "tools"),
 ]
+
+if (SCRIPTS_DIR / "data").is_dir():
+    datas.append((str(SCRIPTS_DIR / "data"), "scripts/data"))
 
 a = Analysis(
     [str(PROJECT_ROOT / "main.py")],

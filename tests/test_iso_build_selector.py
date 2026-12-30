@@ -79,7 +79,11 @@ def test_auto_iso_plan_rejects_resized_slus(tmp_path: Path) -> None:
 
 def test_primary_ui_exposes_one_iso_build_action() -> None:
     source = (Path(__file__).resolve().parents[1] / "main.py").read_text(encoding="utf-8")
-    assert 'text="4. Create ISO"' in source
+    bar = (Path(__file__).resolve().parents[1] / "scripts" / "direct_workbench.py").read_text(encoding="utf-8")
+    assert 'self.build_iso_bar()' in source
+    assert 'text="Save ISO   Ctrl+S", command=self.create_iso' in bar
+    assert 'text="Save ISO As…", command=lambda: self.create_iso(save_as=True)' in bar
+    assert 'command=self.unpack_zzdata' not in bar
     assert 'text="4. Create / Update FAST TEST ISO"' not in source
     assert 'text="5. Full Verified ISO' not in source
     assert 'text="6. Experimental Growing ZZDATA ISO"' not in source

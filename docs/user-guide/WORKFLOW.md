@@ -1,3 +1,5 @@
+For v0.14.0 testing, [open the ISO directly](DIRECT_ISO.md). Extraction steps below apply to **legacy mode**.
+
 ## Traffic cars / unlock patcher
 
 1. Open the original NTSC-U ISO.
@@ -7,7 +9,7 @@
 5. Use **Create ISO**, choose the output filename, and let the suite select the build mode automatically.
 6. Reset PCSX2 and boot the ISO path you selected.
 
-The patcher writes `GLOBALB.BUN` for mapped roster/camera/skin/opponent data and optionally writes `SLUS_203.62` for the executable compatibility patch. It intentionally does not duplicate these edits into `GLOBALB.LZC`. Dedicated `.traffic_patch.bak` files can restore the pre-patch workspace.
+The patcher writes `GLOBALB.BUN` for mapped roster/camera/skin/opponent data and optionally writes `SLUS_203.62` for the executable compatibility patch. The patcher also synchronizes the compressed companion. Dedicated `.traffic_patch.bak` files can restore the pre-patch workspace.
 
 The **Cheat Code Reference** tab is informational: retail PS2 button combinations are entered at the main menu and do not require file modification.
 

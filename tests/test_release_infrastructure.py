@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 import importlib
 import json
 import os
@@ -11,7 +13,6 @@ from pathlib import Path
 import app_metadata
 import app_paths
 import main
-from slus_game_patches import PATCH_GROUPS
 from traffic_unlocker import ARCHIVED_CAMERA_PATCH_KEYS, PUBLIC_SLUS_GAME_PATCH_ORDER
 
 
@@ -52,7 +53,7 @@ def test_release_self_check_runs_without_gui(tmp_path: Path) -> None:
     )
     payload = json.loads(result.stdout)
     assert payload["version"] == app_metadata.APP_VERSION
-    assert payload["patch_registry"] is True
+    assert payload["patch_registry"] is main.HAS_SLUS_CATALOG
     assert payload["user_guide"] is True
     assert payload["settings_parent_writable"] is True
     assert payload["py7zr"] is True
@@ -85,6 +86,7 @@ def test_missing_external_tool_returns_none_without_machine_paths(monkeypatch, t
 
 
 def test_failed_camera_experiments_are_not_public_release_options() -> None:
+    PATCH_GROUPS = pytest.importorskip("slus_game_patches", exc_type=ModuleNotFoundError).PATCH_GROUPS
     assert ARCHIVED_CAMERA_PATCH_KEYS == {"developer_camera_cycle", "debug_menu_camera_cycle"}
     assert ARCHIVED_CAMERA_PATCH_KEYS.isdisjoint(PUBLIC_SLUS_GAME_PATCH_ORDER)
     assert "developer_debug_menu" in PUBLIC_SLUS_GAME_PATCH_ORDER

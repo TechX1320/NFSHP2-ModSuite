@@ -20,20 +20,28 @@ from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from ea_comp_lzc import build_lzc_bytes, decompress_lzc_bytes, parse_lzc_header
-from slus_game_patches import (
-    PATCH_GROUPS as SLUS_GAME_PATCH_GROUPS,
-    PATCH_ORDER as SLUS_GAME_PATCH_ORDER,
-    PATCH_VARIANT_FAMILIES as SLUS_GAME_PATCH_VARIANT_FAMILIES,
-    analyze_all_groups as analyze_slus_game_groups,
-    resolve_dependencies as resolve_slus_game_dependencies,
-    sync_slus_patches,
-)
-from slus_research_catalog import (
-    DEVELOPER_TOOLS as SLUS_DEVELOPER_TOOLS,
-    HIDDEN_EASTER_EGGS as SLUS_HIDDEN_EASTER_EGGS,
-    TRACK_REPLAY_TOOLS as SLUS_TRACK_REPLAY_TOOLS,
-    SlusResearchFeature,
-)
+# Some source exports omit the two optional registry modules (SLUS_* ignore rule).
+from importlib.util import find_spec
+
+HAS_SLUS_CATALOG = all(find_spec(name) is not None for name in ("slus_game_patches", "slus_research_catalog"))
+if HAS_SLUS_CATALOG:
+    from slus_game_patches import (
+        PATCH_GROUPS as SLUS_GAME_PATCH_GROUPS,
+        PATCH_ORDER as SLUS_GAME_PATCH_ORDER,
+        PATCH_VARIANT_FAMILIES as SLUS_GAME_PATCH_VARIANT_FAMILIES,
+        analyze_all_groups as analyze_slus_game_groups,
+        resolve_dependencies as resolve_slus_game_dependencies,
+        sync_slus_patches,
+    )
+    from slus_research_catalog import (
+        DEVELOPER_TOOLS as SLUS_DEVELOPER_TOOLS,
+        HIDDEN_EASTER_EGGS as SLUS_HIDDEN_EASTER_EGGS,
+        TRACK_REPLAY_TOOLS as SLUS_TRACK_REPLAY_TOOLS,
+        SlusResearchFeature,
+    )
+else:
+    SLUS_GAME_PATCH_ORDER = ()
+    SLUS_GAME_PATCH_VARIANT_FAMILIES = {}
 
 try:
     import tkinter as tk
@@ -912,7 +920,8 @@ class TrafficUnlockerDialog(tk.Toplevel if tk else object):
         self.research_catalog_views: Dict[str, dict] = {}
         self._build_ui()
         self.after_idle(self.analyze)
-        self.after_idle(self.analyze_game_patches)
+        if HAS_SLUS_CATALOG:
+            self.after_idle(self.analyze_game_patches)
 
     def _workspace(self) -> Path:
         ws = self.get_workspace()
@@ -997,6 +1006,76 @@ class TrafficUnlockerDialog(tk.Toplevel if tk else object):
         ttk.Button(actions, text="Restore pre-patch backups", command=self.restore).pack(side="left")
         ttk.Button(actions, text="Close", command=self.destroy).pack(side="right")
 
+        if HAS_SLUS_CATALOG:
+            self._build_console_tabs(game_patch_tab, developer_tab, hidden_eggs_tab, track_replay_tab)
+        else:
+            for tab in (game_patch_tab, developer_tab, hidden_eggs_tab, track_replay_tab):
+                notebook.forget(tab)
+
+        cheat_tab.columnconfigure(0, weight=1)
+        cheat_tab.rowconfigure(2, weight=1)
+        ttk.Label(
+            cheat_tab,
+            text="These retail PS2 button combinations are already enabled by the game. Enter them at the main menu. "
+                 "This tab is a reference; it does not modify the ISO or save file.",
+            justify="left", wraplength=780,
+        ).grid(row=0, column=0, sticky="ew", pady=(0, 8))
+        self.cheat_filter = tk.StringVar()
+        self.cheat_filter.trace_add("write", lambda *_: self._populate_cheats())
+        ttk.Entry(cheat_tab, textvariable=self.cheat_filter).grid(row=1, column=0, sticky="ew", pady=(0, 5))
+        cheat_frame = ttk.Frame(cheat_tab)
+        cheat_frame.grid(row=2, column=0, sticky="nsew")
+        cheat_frame.columnconfigure(0, weight=1)
+        cheat_frame.rowconfigure(0, weight=1)
+        self.cheat_tree = ttk.Treeview(cheat_frame, columns=("effect", "code"), show="headings", selectmode="browse")
+        self.cheat_tree.heading("effect", text="Effect / Unlock")
+        self.cheat_tree.heading("code", text="Main-menu code")
+        self.cheat_tree.column("effect", width=230, stretch=False)
+        self.cheat_tree.column("code", width=500, stretch=True)
+        self.cheat_tree.grid(row=0, column=0, sticky="nsew")
+        ybar = ttk.Scrollbar(cheat_frame, orient="vertical", command=self.cheat_tree.yview)
+        ybar.grid(row=0, column=1, sticky="ns")
+        self.cheat_tree.configure(yscrollcommand=ybar.set)
+        ttk.Button(cheat_tab, text="Copy selected code", command=self.copy_cheat).grid(row=3, column=0, sticky="w", pady=(6, 0))
+        self._populate_cheats()
+
+        notes_tab.columnconfigure(0, weight=1)
+        text = tk.Text(notes_tab, wrap="word", height=20)
+        text.grid(row=0, column=0, sticky="nsew")
+        notes_tab.rowconfigure(0, weight=1)
+        text.insert(
+            "1.0",
+            "GLOBALB.BUN versus GLOBALB.LZC\n\n"
+            "The public traffic-car XDELTA modifies GLOBALB.BUN and SLUS_203.62, but not GLOBALB.LZC. "
+            "Console testing has confirmed that GLOBALB.LZC is authoritative for several runtime systems, "
+            "and both files contain the same 64 records at the same offsets. v0.12.4 therefore patches "
+            "matching semantic fields in both copies as a compatibility measure.\n\n"
+            "Current evidence:\n"
+            "- GLOBALB.LZC: confirmed runtime handling/physics, gear ratios, curves, and wheel fitment.\n"
+            "- GLOBALB.BUN: one database copy targeted by the public XDELTA.\n"
+            "- SLUS_203.62: required executable-side changes from the working XDELTA.\n\n"
+            "BMW M5/Z8 cut NFS Editions\n\n"
+            "They are excluded for now. The supplied XDELTA replaces existing records rather than proving safe new-car insertion. "
+            "Adding new records would require mapping frontend arrays, IDs, unlock tables, geometry, textures, audio, and hard-coded limits.\n\n"
+            "Permanent console SLUS patches\n\n"
+            "The Console SLUS Patches tab translates known PNACH memory writes into validated ELF file offsets and writes them directly into SLUS_203.62. "
+            "This makes widescreen, nitrous, catchup, controls, and convenience patches usable from a rebuilt disc instead of requiring PCSX2 cheats. "
+            "The 60 FPS code is permanent too, but original PS2 hardware may not sustain its target frame rate.\n\n"
+            "Helicopter payload research\n\n"
+            "The uploaded NTSC-U executable contains separate helicopter weapon profiles and code paths for missile, SmokeBomb/barrel, and DroppedSpikes payloads. "
+            "The two mutually exclusive same-size options either zero the salvo counts for the two barrel profiles or redirect those profile types to the existing DroppedSpikes path. "
+            "The spike-strip replacement is confirmed in PCSX2 You're the Cop mode: the helicopter spawns and drops working spike strips. The no-drop variant still needs separate runtime validation.\n\n"
+            "Split-screen You're the Cop timer\n\n"
+            "The Retail, 30, 60, and 90 minute selector patches the dedicated timer initialization code in SLUS_203.62. "
+            "The presets set a fixed countdown while leaving damage, bust counts, and pursuit rules unchanged. "
+            "Only one preset can be active, and Retail restores the original track-dependent calculation.\n\n"
+            "Female driver\n\n"
+            "The known PC female-driver mod replaces the driver model; it is not evidence of a hidden retail toggle. "
+            "PS2 driver strings/assets are worth investigating later, but this traffic patcher does not change them."
+        )
+        text.config(state="disabled")
+
+    def _build_console_tabs(self, game_patch_tab, developer_tab, hidden_eggs_tab, track_replay_tab):
         game_patch_tab.columnconfigure(0, weight=1)
         game_patch_tab.rowconfigure(2, weight=1)
         ttk.Label(
@@ -1230,69 +1309,6 @@ class TrafficUnlockerDialog(tk.Toplevel if tk else object):
             "track_replay",
             start_row=1,
         )
-
-        cheat_tab.columnconfigure(0, weight=1)
-        cheat_tab.rowconfigure(2, weight=1)
-        ttk.Label(
-            cheat_tab,
-            text="These retail PS2 button combinations are already enabled by the game. Enter them at the main menu. "
-                 "This tab is a reference; it does not modify the ISO or save file.",
-            justify="left", wraplength=780,
-        ).grid(row=0, column=0, sticky="ew", pady=(0, 8))
-        self.cheat_filter = tk.StringVar()
-        self.cheat_filter.trace_add("write", lambda *_: self._populate_cheats())
-        ttk.Entry(cheat_tab, textvariable=self.cheat_filter).grid(row=1, column=0, sticky="ew", pady=(0, 5))
-        cheat_frame = ttk.Frame(cheat_tab)
-        cheat_frame.grid(row=2, column=0, sticky="nsew")
-        cheat_frame.columnconfigure(0, weight=1)
-        cheat_frame.rowconfigure(0, weight=1)
-        self.cheat_tree = ttk.Treeview(cheat_frame, columns=("effect", "code"), show="headings", selectmode="browse")
-        self.cheat_tree.heading("effect", text="Effect / Unlock")
-        self.cheat_tree.heading("code", text="Main-menu code")
-        self.cheat_tree.column("effect", width=230, stretch=False)
-        self.cheat_tree.column("code", width=500, stretch=True)
-        self.cheat_tree.grid(row=0, column=0, sticky="nsew")
-        ybar = ttk.Scrollbar(cheat_frame, orient="vertical", command=self.cheat_tree.yview)
-        ybar.grid(row=0, column=1, sticky="ns")
-        self.cheat_tree.configure(yscrollcommand=ybar.set)
-        ttk.Button(cheat_tab, text="Copy selected code", command=self.copy_cheat).grid(row=3, column=0, sticky="w", pady=(6, 0))
-        self._populate_cheats()
-
-        notes_tab.columnconfigure(0, weight=1)
-        text = tk.Text(notes_tab, wrap="word", height=20)
-        text.grid(row=0, column=0, sticky="nsew")
-        notes_tab.rowconfigure(0, weight=1)
-        text.insert(
-            "1.0",
-            "GLOBALB.BUN versus GLOBALB.LZC\n\n"
-            "The public traffic-car XDELTA modifies GLOBALB.BUN and SLUS_203.62, but not GLOBALB.LZC. "
-            "Console testing has confirmed that GLOBALB.LZC is authoritative for several runtime systems, "
-            "and both files contain the same 64 records at the same offsets. v0.12.4 therefore patches "
-            "matching semantic fields in both copies as a compatibility measure.\n\n"
-            "Current evidence:\n"
-            "- GLOBALB.LZC: confirmed runtime handling/physics, gear ratios, curves, and wheel fitment.\n"
-            "- GLOBALB.BUN: one database copy targeted by the public XDELTA.\n"
-            "- SLUS_203.62: required executable-side changes from the working XDELTA.\n\n"
-            "BMW M5/Z8 cut NFS Editions\n\n"
-            "They are excluded for now. The supplied XDELTA replaces existing records rather than proving safe new-car insertion. "
-            "Adding new records would require mapping frontend arrays, IDs, unlock tables, geometry, textures, audio, and hard-coded limits.\n\n"
-            "Permanent console SLUS patches\n\n"
-            "The Console SLUS Patches tab translates known PNACH memory writes into validated ELF file offsets and writes them directly into SLUS_203.62. "
-            "This makes widescreen, nitrous, catchup, controls, and convenience patches usable from a rebuilt disc instead of requiring PCSX2 cheats. "
-            "The 60 FPS code is permanent too, but original PS2 hardware may not sustain its target frame rate.\n\n"
-            "Helicopter payload research\n\n"
-            "The uploaded NTSC-U executable contains separate helicopter weapon profiles and code paths for missile, SmokeBomb/barrel, and DroppedSpikes payloads. "
-            "The two mutually exclusive same-size options either zero the salvo counts for the two barrel profiles or redirect those profile types to the existing DroppedSpikes path. "
-            "The spike-strip replacement is confirmed in PCSX2 You're the Cop mode: the helicopter spawns and drops working spike strips. The no-drop variant still needs separate runtime validation.\n\n"
-            "Split-screen You're the Cop timer\n\n"
-            "The Retail, 30, 60, and 90 minute selector patches the dedicated timer initialization code in SLUS_203.62. "
-            "The presets set a fixed countdown while leaving damage, bust counts, and pursuit rules unchanged. "
-            "Only one preset can be active, and Retail restores the original track-dependent calculation.\n\n"
-            "Female driver\n\n"
-            "The known PC female-driver mod replaces the driver model; it is not evidence of a hidden retail toggle. "
-            "PS2 driver strings/assets are worth investigating later, but this traffic patcher does not change them."
-        )
-        text.config(state="disabled")
 
     def _build_research_catalog_tab(
         self,

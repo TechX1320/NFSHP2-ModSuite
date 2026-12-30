@@ -139,14 +139,13 @@ GUIDE_SECTIONS: tuple[GuideSection, ...] = (
         summary="The safe, normal workflow from a clean ISO to a testable modded ISO.",
         body=(
             "1. Open an untouched NTSC-U Need for Speed: Hot Pursuit 2 PS2 ISO.\n"
-            "2. Extract ISO archives. This creates the reusable workspace and copies SLUS_203.62, ZDIR.BIN, and ZZDATA.BIN.\n"
-            "3. Unpack ZZDATA once. Existing valid extraction trees are detected and can be reused.\n"
-            "4. Open supported files from the left browser or use the Mods menu.\n"
-            "5. Save or apply changes into the workspace. Keep the original ISO untouched.\n"
-            "6. Click Create ISO. The suite chooses the fast same-size writer or the growable archive builder automatically.\n"
-            "7. Stop or reset PCSX2 before rebuilding an ISO that is currently mounted, then boot the exact output path shown in the log.\n\n"
-            "The suite is an experimental workbench, not a one-click content generator. Make one controlled change at a time, read the log, "
-            "and keep clean backups of important workspaces."
+            "2. In Car data, double-click GLOBALB.LZC on the left. The cache loads its BUN companion automatically.\n"
+            "3. Edit one vehicle and use Save / Sync BUN + LZC. Wait for confirmation.\n"
+            "4. Review edits compares saved files with the source. Unsaved editor fields are excluded.\n"
+            "5. Stop PCSX2, press Ctrl+S, and choose a separate output ISO. Boot that exact path.\n"
+            "6. Reopen the clean source to resume. Use Ctrl+Shift+S for an independent output.\n\n"
+            "Full extraction is optional under Tools → Open ISO in legacy mode. The optional filename list can "
+            "resolve additional paths. Export an ISO index report if expected files are missing."
         ),
     ),
     GuideSection(
@@ -171,7 +170,7 @@ GUIDE_SECTIONS: tuple[GuideSection, ...] = (
         summary="The left panel routes known files to the editor that understands them.",
         body=(
             "The left browser is not a generic file manager. It indexes file types the suite can identify and routes a selected file to the "
-            "appropriate tab. Double-click a file or use Open selected editor.\n\n"
+            "appropriate tab. Double-click a file or use Open selected file.\n\n"
             "The source label shows whether a file came from the extracted ZZDATA tree or the disc-level archive folder. Filters narrow the "
             "list without changing the workspace. A file appearing in the browser means the suite recognizes its role; it does not guarantee "
             "that every internal record is editable. Individual editors display their own confidence and safety restrictions."
@@ -317,11 +316,12 @@ GUIDE_SECTIONS: tuple[GuideSection, ...] = (
         title="Create ISO and Build Modes",
         summary="How the unified builder chooses the fastest safe output path.",
         body=(
-            "Create ISO always asks for an output filename and never intentionally overwrites the source ISO.\n\n"
-            "If every changed archive entry kept its original byte size, the suite uses the quick same-size updater and caches verified ZZDATA "
-            "offsets for later builds. If an entry grew or shrank, it rebuilds ZDIR/ZZDATA and resizes the ISO tail automatically. SLUS edits "
-            "must remain the original executable size.\n\n"
-            "Read the final PASS lines and output SHA-256 information in the log/report. Stop PCSX2 before updating an ISO it has open."
+            "Save ISO creates a separate image the first time. Subsequent saves update changed sectors in a verified "
+            "working copy. Save ISO As lets you choose another destination. A change that needs more sectors "
+            "streams the new archive into a fresh image and may take longer. Leave space for a full copy.\n\n"
+            "Shut down the game before saving. A failed or interrupted in-place update should be discarded. "
+            "Use Save ISO As with a fresh name to recover from the clean image and your cached edits.\n\n"
+            "In legacy mode, Save ISO uses the existing unpacked workspace and its automatic build selector."
         ),
     ),
     GuideSection(

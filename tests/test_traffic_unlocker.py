@@ -137,6 +137,7 @@ def test_traffic_core_requires_executable_patch(tmp_path: Path) -> None:
 
 
 def test_traffic_restore_preserves_independent_game_patches(tmp_path: Path) -> None:
+    pytest.importorskip("slus_game_patches", exc_type=ModuleNotFoundError)
     from slus_game_patches import analyze_all_groups, sync_slus_patches
 
     ws = _workspace(tmp_path)

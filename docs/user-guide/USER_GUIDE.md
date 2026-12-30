@@ -1,4 +1,4 @@
-# NFS HP2 PS2 Mod Suite v0.13.0-beta.1 — User Guide
+# NFS HP2 PS2 Mod Suite v0.14.0-beta.1 — User Guide
 
 This guide is also available inside the application from **Help → Mod Suite Guide**.
 
@@ -7,14 +7,13 @@ This guide is also available inside the application from **Help → Mod Suite Gu
 The safe, normal workflow from a clean ISO to a testable modded ISO.
 
 1. Open an untouched NTSC-U Need for Speed: Hot Pursuit 2 PS2 ISO.
-2. Extract ISO archives. This creates the reusable workspace and copies SLUS_203.62, ZDIR.BIN, and ZZDATA.BIN.
-3. Unpack ZZDATA once. Existing valid extraction trees are detected and can be reused.
-4. Open supported files from the left browser or use the Mods menu.
-5. Save or apply changes into the workspace. Keep the original ISO untouched.
-6. Click Create ISO. The suite chooses the fast same-size writer or the growable archive builder automatically.
-7. Stop or reset PCSX2 before rebuilding an ISO that is currently mounted, then boot the exact output path shown in the log.
+2. In Car data, double-click GLOBALB.LZC on the left. The cache loads its BUN companion automatically.
+3. Edit one vehicle and use Save / Sync BUN + LZC. Wait for confirmation.
+4. Review edits compares saved files with the source. Unsaved editor fields are excluded.
+5. Stop PCSX2, press Ctrl+S, and choose a separate output ISO. Boot that exact path.
+6. Reopen the clean source to resume. Use Ctrl+Shift+S for an independent output.
 
-The suite is an experimental workbench, not a one-click content generator. Make one controlled change at a time, read the log, and keep clean backups of important workspaces.
+Full extraction is optional under Tools → Open ISO in legacy mode. The optional filename list can resolve additional paths. Export an ISO index report if expected files are missing.
 
 ## Workspace, Backups, and Safety
 
@@ -35,7 +34,7 @@ Opening the workspace root, zzdata_extracted, or the inner ZZDATA folder is supp
 
 The left panel routes known files to the editor that understands them.
 
-The left browser is not a generic file manager. It indexes file types the suite can identify and routes a selected file to the appropriate tab. Double-click a file or use Open selected editor.
+The left browser is not a generic file manager. It indexes file types the suite can identify and routes a selected file to the appropriate tab. Double-click a file or use Open selected file.
 
 The source label shows whether a file came from the extracted ZZDATA tree or the disc-level archive folder. Filters narrow the list without changing the workspace. A file appearing in the browser means the suite recognizes its role; it does not guarantee that every internal record is editable. Individual editors display their own confidence and safety restrictions.
 
@@ -143,17 +142,17 @@ A shared patch should contain only the differences and project metadata needed t
 
 How the unified builder chooses the fastest safe output path.
 
-Create ISO always asks for an output filename and never intentionally overwrites the source ISO.
+Save ISO creates a separate image the first time. Subsequent saves update changed sectors in a verified working copy. Save ISO As lets you choose another destination. A change that needs more sectors streams the new archive into a fresh image and may take longer. Leave space for a full copy.
 
-If every changed archive entry kept its original byte size, the suite uses the quick same-size updater and caches verified ZZDATA offsets for later builds. If an entry grew or shrank, it rebuilds ZDIR/ZZDATA and resizes the ISO tail automatically. SLUS edits must remain the original executable size.
+Shut down the game before saving. A failed or interrupted in-place update should be discarded. Use Save ISO As with a fresh name to recover from the clean image and your cached edits.
 
-Read the final PASS lines and output SHA-256 information in the log/report. Stop PCSX2 before updating an ISO it has open.
+In legacy mode, Save ISO uses the existing unpacked workspace and its automatic build selector.
 
 ## Troubleshooting and Useful Reports
 
 What to collect when a build, editor, or runtime test fails.
 
-Start with the Log tab and the timestamped session log under %LOCALAPPDATA%\\NFSHP2-Mod-Suite\\logs. Build-specific reports remain under the active workspace\\build folder. When reporting a problem, include the suite version, exact workflow, selected options, relevant report, and whether the failure occurred during editing, ISO creation, boot, or gameplay.
+Start with the Log tab and the timestamped session log under %LOCALAPPDATA%\NFSHP2-Mod-Suite\logs. Build-specific reports remain under the active workspace\build folder. When reporting a problem, include the suite version, exact workflow, selected options, relevant report, and whether the failure occurred during editing, ISO creation, boot, or gameplay.
 
 Common checks:
 • Confirm NFS.Unpacker has its Projects/FileNames.list folder.

@@ -162,7 +162,11 @@ class PrimaryIso9660:
         self.volume_space_sectors = 0
         self.root_lba = 0
         self.root_size = 0
-        self._read_pvd()
+        try:
+            self._read_pvd()
+        except Exception:
+            self.close()
+            raise
 
     def close(self) -> None:
         self._fh.close()
@@ -413,7 +417,8 @@ def build_tail_grown_hp2_iso(
     source_iso: Path,
     output_iso: Path,
     rebuilt_zdir: Path,
-    rebuilt_zzdata: Path,
+    rebuilt_zzdata: Optional[Path],
+    archive_stream: Optional[tuple[int, Callable]] = None,
     extra_replacements: Sequence[tuple[str, Path]] = (),
     log: Optional[LogFn] = None,
 ) -> TailGrowthResult:
@@ -428,7 +433,10 @@ def build_tail_grown_hp2_iso(
     source_iso = Path(source_iso)
     output_iso = Path(output_iso)
     rebuilt_zdir = Path(rebuilt_zdir)
-    rebuilt_zzdata = Path(rebuilt_zzdata)
+    if (rebuilt_zzdata is None) == (archive_stream is None):
+        raise ValueError("Provide either a rebuilt archive or a streaming writer.")
+    if rebuilt_zzdata is not None:
+        rebuilt_zzdata = Path(rebuilt_zzdata)
     if source_iso.resolve() == output_iso.resolve():
         raise RuntimeError("Growing ISO output must be a separate file from the source ISO.")
 
@@ -476,7 +484,7 @@ def build_tail_grown_hp2_iso(
         if not relocation_groups:
             raise RuntimeError(f"Tail relocation planning failed: {reason}")
 
-    new_zz_size = rebuilt_zzdata.stat().st_size
+    new_zz_size = archive_stream[0] if archive_stream else rebuilt_zzdata.stat().st_size
     old_iso_size = source_iso.stat().st_size
     new_zz_end = analysis.zzdata.offset + align_up(new_zz_size)
 
@@ -514,14 +522,28 @@ def build_tail_grown_hp2_iso(
 
     try:
         log(f"Copying source ISO to transactional output: {temp_iso}")
-        _copy_file(source_iso, temp_iso)
+        if archive_stream:
+            # The stream replaces the entire archive. Avoid a second full archive write.
+            with source_iso.open("rb") as src, temp_iso.open("wb") as dst:
+                _copy_region(src, dst, 0, 0, analysis.zzdata.offset)
+                after = analysis.zzdata.offset + analysis.zzdata.size
+                _copy_region(src, dst, after, after, old_iso_size - after)
+        else:
+            _copy_file(source_iso, temp_iso)
 
         with source_iso.open("rb") as original, temp_iso.open("r+b") as stream:
             # ZDIR remains same-size and can be patched in its existing extent.
             _copy_path_to_stream(rebuilt_zdir, stream, analysis.zdir.offset)
 
             # ZZDATA keeps its LBA and may overwrite the old tail-file locations.
-            _copy_path_to_stream(rebuilt_zzdata, stream, analysis.zzdata.offset, chunk_size=16 * 1024 * 1024)
+            if archive_stream:
+                stream.seek(analysis.zzdata.offset)
+                archive_digest = archive_stream[1](original, stream)
+                if stream.tell() != analysis.zzdata.offset + new_zz_size:
+                    raise RuntimeError("Streamed archive length mismatch.")
+            else:
+                _copy_path_to_stream(rebuilt_zzdata, stream, analysis.zzdata.offset, chunk_size=16 * 1024 * 1024)
+                archive_digest = _sha256_file(rebuilt_zzdata)
             pad = align_up(new_zz_size) - new_zz_size
             if pad:
                 stream.seek(analysis.zzdata.offset + new_zz_size)
@@ -594,7 +616,7 @@ def build_tail_grown_hp2_iso(
 
         if _sha256_region(temp_iso, analysis.zdir.offset, rebuilt_zdir.stat().st_size) != _sha256_file(rebuilt_zdir):
             raise RuntimeError("Completed ISO ZDIR bytes do not match the rebuilt ZDIR.")
-        if _sha256_region(temp_iso, analysis.zzdata.offset, new_zz_size) != _sha256_file(rebuilt_zzdata):
+        if _sha256_region(temp_iso, analysis.zzdata.offset, new_zz_size) != archive_digest:
             raise RuntimeError("Completed ISO ZZDATA bytes do not match the rebuilt archive.")
 
         for relocated in relocated_results:

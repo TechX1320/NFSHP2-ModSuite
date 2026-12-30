@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import pytest
+
+pytest.importorskip("slus_game_patches", exc_type=ModuleNotFoundError)
+pytest.importorskip("slus_research_catalog", exc_type=ModuleNotFoundError)
 from slus_game_patches import PATCH_GROUPS
 from slus_research_catalog import (
     ALL_RESEARCH_FEATURES,

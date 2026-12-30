@@ -1,3 +1,5 @@
+For the direct ISO test branch, follow the [test launcher instructions](DIRECT_ISO.md).
+
 # Installation and First Launch
 
 ## Portable Windows release
@@ -7,8 +9,8 @@ The public release is intended to be distributed as a portable ZIP.
 1. Download the Windows portable ZIP from the repository's **Releases** page.
 2. Extract the complete ZIP to a normal writable folder. Do not run the executable from inside the ZIP viewer.
 3. Launch `NFSHP2-Mod-Suite.exe`.
-4. Obtain Ekey's `NFS.BIN.Tool` separately from its upstream project.
-5. In the suite, choose **Tools → Set NFS.Unpacker** and select `NFS.Unpacker.exe` from a complete NFS.BIN.Tool folder containing its required `Projects` data.
+4. For legacy full extraction only, obtain Ekey's `NFS.BIN.Tool` separately from its upstream project.
+5. For legacy extraction, choose **Tools → Set NFS.Unpacker** and select `NFS.Unpacker.exe` from a complete NFS.BIN.Tool folder containing its required `Projects` data.
 6. Keep your legally obtained NTSC-U game ISO in a separate folder from the application.
 
 The application stores settings, logs, user-managed tools, and new workspaces under:

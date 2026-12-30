@@ -2,13 +2,14 @@
 
 > **Beta software. Keep an untouched game ISO and test generated images separately.**
 
-NFS HP2 PS2 Mod Suite is a Windows desktop application for researching and modifying the NTSC-U PlayStation 2 release of **Need for Speed: Hot Pursuit 2** (`SLUS-20362`). It provides guarded workflows for extracting a user-supplied retail ISO, editing supported data, applying reversible executable patches, and creating a separate modified ISO.
+NFS HP2 PS2 Mod Suite is a Windows desktop application for researching and modifying the NTSC-U PlayStation 2 release of **Need for Speed: Hot Pursuit 2** (`SLUS-20362`). It opens the original image read-only, caches files on demand, and builds a separate modified ISO.
 
-Current release: **v0.13.0-beta.1**
+**Test branch · v0.14.0-beta.1**  |  [Direct ISO test checklist](docs/user-guide/DIRECT_ISO.md)
 
 ## What it includes
 
-- ISO archive extraction and workspace reuse
+- Direct ISO browsing, selective edit cache and incremental saves
+- Optional legacy extraction and workspace reuse
 - Built-in HP2 EA COMP/LZC decoding and encoding
 - GLOBALB car-data editing
 - Championship and Hot Pursuit event tools
@@ -17,7 +18,7 @@ Current release: **v0.13.0-beta.1**
 - Traffic-car compatibility and reversible SLUS patch management
 - Original-byte validation, backups, transactional writes, and patch reports
 
-Confirmed and experimental functionality is labeled separately. The Developer Debug Menu, L3 Reset Car remap, and helicopter barrel-to-spike payload patch have been confirmed in PCSX2. Failed developer-camera activation experiments are archived and are not offered as release options.
+**Source checkout limitation.** The two console patch modules and JSON registry are absent from this public source snapshot. Their tabs are disabled here. Traffic tools remain separate. The Developer Debug Menu, L3 Reset Car remap, and helicopter barrel-to-spike payload patch have been confirmed in PCSX2. Failed developer-camera activation experiments are archived and are not offered as release options.
 
 ## Supported game
 
@@ -36,20 +37,17 @@ The suite creates a separate output ISO and does not intentionally overwrite the
 
 ## Quick start
 
-1. Download and extract the Windows portable release, or build it on Windows using `build_windows.bat`.
-2. Download Ekey's `NFS.BIN.Tool` separately from its official project and keep `NFS.Unpacker.exe` beside its complete `Projects` folder.
-3. Launch the suite and use **Tools → Set NFS.Unpacker** to select the executable.
-4. Open your clean NTSC-U ISO.
-5. Run **Extract ISO archives**, then **Unpack ZZDATA**.
-6. Edit files inside the active workspace and save through the suite.
-7. Use **Create ISO** and choose a new output filename.
-8. Review the build report before testing the result in PCSX2 or on hardware.
+1. Download the branch ZIP and extract the **tool**. Run **TEST_DIRECT_ISO.bat** with Python 3.11+ and Tk installed. You can also drop a clean ISO onto the launcher.
+2. Click **Open ISO**. Under **Car data**, double-click **GLOBALB.LZC** on the left.
+3. Make one small change, click **Save / Sync BUN + LZC** and wait for confirmation. Click **Review edits**.
+4. Shut down the game in PCSX2. Press **Ctrl+S** and choose a separate working ISO. Boot that copy.
+5. For subsequent edits, repeat the editor save and Ctrl+S. Use **Ctrl+Shift+S** to choose another output.
 
-Settings, logs, tool paths, and new workspaces are stored under `%LOCALAPPDATA%\NFSHP2-Mod-Suite` by default. Set `NFSHP2_MOD_SUITE_HOME` to override that location.
+The test launcher keeps settings, logs and file caches in `%LOCALAPPDATA%\NFSHP2-Mod-Suite-Direct-Test`. Reopen the original ISO to resume the same edits. The first output needs space for one ISO copy. See the [test checklist](docs/user-guide/DIRECT_ISO.md) for limitations.
 
 ## External tools
 
-`NFS.Unpacker` is required only for the initial ZZDATA extraction. It is not bundled because the upstream repository does not publish an explicit redistribution license in its root. The suite's normal LZC and ISO creation paths are built in; QuickBMS, pyBIG, NFS.Packer, and CD/DVDGen are not required.
+Direct ISO mode needs no external unpacker. Use **Tools → Load filename list** to resolve additional paths. For an older project, choose **Tools → Open ISO in legacy mode**. Only full ZZDATA extraction requires Ekey's NFS.Unpacker and its Projects folder.
 
 See [tools/README.md](tools/README.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

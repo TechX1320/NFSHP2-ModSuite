@@ -2,13 +2,8 @@
 """
 NFS Hot Pursuit 2 PS2 Mod Suite
 
-Primary confirmed workflow:
-    - Open a clean HP2 PS2 ISO.
-    - Extract ZDIR.BIN, ZZDATA.BIN, and SLUS_203.62 to a workspace.
-    - Unpack ZZDATA with Ekey NFS.Unpacker.
-    - Edit supported files and preserve synchronized BIN/BUN + LZC pairs.
-    - Click Create ISO, choose the output filename, and let the suite select the
-      quick same-size writer or rebuilt growable ZDIR/ZZDATA path automatically.
+Open a clean ISO directly, save individual files into its local edit cache,
+then save a separate working ISO. Legacy full extraction remains optional.
 
 The built-in LZC codec implements HP2's EA COMP stream. QuickBMS, pyBIG,
 NFS.Packer, and CD/DVDGen are not required for the recommended path.
@@ -50,7 +45,9 @@ from texture_editor import HP2TextureEditorFrame
 from frontend_language_editor_ui import FrontendLanguageEditorFrame
 from track_extractor import TrackExtractorFrame
 from car_geometry import CarGeometryExplorerFrame
-from traffic_unlocker import TrafficUnlockerDialog
+from traffic_unlocker import TrafficUnlockerDialog, HAS_SLUS_CATALOG
+from direct_workbench import DirectWorkbench
+from direct_iso import SLUS
 from unknown_recovery import recover_known_unknown_files, recovery_summary
 from championship_explorer import ChampionshipEventExplorerFrame
 from hot_pursuit_explorer import HotPursuitEventExplorerFrame
@@ -1723,6 +1720,9 @@ class GlobalBEditorFrame(ttk.Frame):
                 f"Expected: {paths.lzc}"
             )
 
+        if getattr(self, "pair_saving", False):
+            return
+        self.pair_saving = True
         self.log("Saving synchronized GLOBALB pair from one edited payload...")
         self.log(f"  Source of truth: {opened_path.name}")
         self.log(f"  BUN output: {paths.bun}")
@@ -1737,9 +1737,11 @@ class GlobalBEditorFrame(ttk.Frame):
                 self.log(f"  LZC file SHA256:     {report.lzc_file_sha256}")
                 self.log(f"  LZC unpacked SHA256: {report.lzc_unpacked_sha256}")
                 self.log("  BUN and decompressed LZC are byte-identical.")
-                self.dirty = False
-                self.fields_dirty = False
-                self.after(0, self._update_edit_state)
+                def mark_saved():
+                    if self.file_path == opened_path and bytes(self.data) == data_snapshot:
+                        self.dirty = False
+                        self._update_edit_state()
+                self.after(0, mark_saved)
                 if self.on_saved:
                     self.after(0, lambda p=report.paths.bun: self.on_saved(p))
                     self.after(0, lambda p=report.paths.lzc: self.on_saved(p))
@@ -1755,6 +1757,7 @@ class GlobalBEditorFrame(ttk.Frame):
                 self.log(f"ERROR: synchronized GLOBALB save failed: {err}")
                 self.after(0, lambda err=err: messagebox.showerror("GLOBALB pair save failed", err))
             finally:
+                self.pair_saving = False
                 self.after(0, lambda: self.config(cursor=""))
 
         threading.Thread(target=worker, daemon=True).start()
@@ -2290,6 +2293,18 @@ class GenericBundleEditorFrame(ttk.Frame):
     def save_replace_source(self) -> None:
         if not self.file_path:
             messagebox.showwarning("No file", "Open a file first.")
+            return
+        if (self.file_path.stem.upper() in {"FRONTB", "INGAMEB"}
+                and self.file_path.with_suffix(".BUN").exists()
+                and self.file_path.with_suffix(".LZC").exists()):
+            try:
+                # The same-stem pair writer also handles these COMP bundles.
+                save_synchronized_globalb_pair(bytes(self.data), self.file_path)
+                self.log(f"Saved and verified both companions for {self.file_path.stem}")
+                if self.on_saved:
+                    self.on_saved(self.file_path)
+            except Exception as exc:
+                messagebox.showerror("Could not save bundle pair", str(exc))
             return
         self.save_to_path(self.file_path)
 
@@ -3669,7 +3684,7 @@ def patch_fast_test_iso(
 # Main workbench UI
 # ---------------------------
 
-class WorkbenchApp(tk.Tk):
+class WorkbenchApp(DirectWorkbench, tk.Tk):
     def __init__(self):
         super().__init__()
         self.title(APP_NAME)
@@ -3724,12 +3739,13 @@ class WorkbenchApp(tk.Tk):
         menubar = tk.Menu(self)
 
         file_menu = tk.Menu(menubar, tearoff=False)
-        file_menu.add_command(label="Open NFSHP2 ISO...", command=self.open_iso_dialog)
+        file_menu.add_command(label="Open ISO…", accelerator="Ctrl+O", command=self.open_iso_dialog)
         file_menu.add_command(label="Open workspace...", command=self.open_workspace_dialog)
         file_menu.add_command(label="Open current workspace folder", command=self.open_workspace_folder)
         file_menu.add_command(label="Refresh workspace files", command=self.refresh_workspace_files)
         file_menu.add_separator()
-        file_menu.add_command(label="Create ISO...", command=self.create_iso)
+        file_menu.add_command(label="Save ISO", accelerator="Ctrl+S", command=self.create_iso)
+        file_menu.add_command(label="Save ISO As…", accelerator="Ctrl+Shift+S", command=lambda: self.create_iso(save_as=True))
         file_menu.add_separator()
         file_menu.add_command(label="Exit", command=self.destroy)
         menubar.add_cascade(label="File", menu=file_menu)
@@ -3740,6 +3756,12 @@ class WorkbenchApp(tk.Tk):
         menubar.add_cascade(label="View", menu=view_menu)
 
         tools_menu = tk.Menu(menubar, tearoff=False)
+        tools_menu.add_command(label="Load filename list…", command=self.select_names)
+        tools_menu.add_command(label="Export ISO index report…", command=self.export_iso_report)
+        tools_menu.add_separator()
+        tools_menu.add_command(label="Open ISO in legacy mode…", command=lambda: self.open_iso_dialog(legacy=True))
+        tools_menu.add_command(label="Extract archives (legacy)", command=self.extract_iso_archives)
+        tools_menu.add_command(label="Unpack ZZDATA (legacy)", command=self.unpack_zzdata)
         tools_menu.add_command(label="Set NFS.Unpacker...", command=lambda: self.select_tool("nfs_unpacker", "Select NFS.Unpacker.exe"))
         tools_menu.add_separator()
         tools_menu.add_command(label="Recover known hash-named files", command=self.recover_known_unknowns)
@@ -3753,6 +3775,9 @@ class WorkbenchApp(tk.Tk):
         mods_menu.add_command(label="Developer Tools / Hidden Easter Eggs...", command=lambda: self.open_traffic_unlocker("developer"))
         mods_menu.add_command(label="Track / Replay Research Lab...", command=lambda: self.open_traffic_unlocker("lab"))
         mods_menu.add_command(label="Cheat Code Reference...", command=lambda: self.open_traffic_unlocker("cheats"))
+        if not HAS_SLUS_CATALOG:
+            for idx in (1, 2, 3):
+                mods_menu.entryconfigure(idx, state="disabled")
         menubar.add_cascade(label="Mods", menu=mods_menu)
 
         patches_menu = tk.Menu(menubar, tearoff=False)
@@ -3773,41 +3798,7 @@ class WorkbenchApp(tk.Tk):
         self.columnconfigure(0, weight=1)
         self.rowconfigure(2, weight=1)
 
-        # Two-line workflow header: the ISO path gets its own flexible row,
-        # and the action buttons no longer disappear on 1366/1440px screens.
-        header = ttk.Frame(self)
-        header.grid(row=0, column=0, sticky="ew", padx=8, pady=6)
-        header.columnconfigure(1, weight=1)
-
-        ttk.Button(header, text="1. Open ISO", command=self.open_iso_dialog).grid(row=0, column=0, sticky="w", padx=(0, 6))
-        self.iso_label = ttk.Label(header, text="No ISO opened", anchor="w")
-        self.iso_label.grid(row=0, column=1, sticky="ew")
-
-        workflow_buttons = ttk.Frame(header)
-        workflow_buttons.grid(row=1, column=0, columnspan=2, sticky="w", pady=(6, 0))
-        ttk.Button(workflow_buttons, text="2. Extract ISO archives", command=self.extract_iso_archives).pack(side="left", padx=(0, 4))
-        ttk.Button(workflow_buttons, text="3. Unpack ZZDATA", command=self.unpack_zzdata).pack(side="left", padx=4)
-        ttk.Button(workflow_buttons, text="4. Create ISO", command=self.create_iso).pack(side="left", padx=4)
-        ttk.Label(
-            workflow_buttons,
-            text="Auto-selects quick same-size or rebuilt ZDIR/ZZDATA mode.",
-        ).pack(side="left", padx=(10, 0))
-
-        progress_row = ttk.Frame(header)
-        progress_row.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(6, 0))
-        progress_row.columnconfigure(1, weight=1)
-        self.progress_label = ttk.Label(progress_row, text="Idle")
-        self.progress_label.grid(row=0, column=0, sticky="w", padx=(0, 8))
-        self.progress = ttk.Progressbar(progress_row, mode="determinate", maximum=100)
-        self.progress.grid(row=0, column=1, sticky="ew")
-
-        tool_frame = ttk.LabelFrame(self, text="Tool paths")
-        tool_frame.grid(row=1, column=0, sticky="ew", padx=8, pady=2)
-        tool_frame.columnconfigure(0, weight=1)
-        self.tools_text = tk.StringVar()
-        ttk.Label(tool_frame, textvariable=self.tools_text).grid(row=0, column=0, sticky="w", padx=6, pady=4)
-        ttk.Button(tool_frame, text="Set Unpacker", command=lambda: self.select_tool("nfs_unpacker", "Select NFS.Unpacker.exe")).grid(row=0, column=1, padx=2)
-        ttk.Button(tool_frame, text="Export Log", command=self.export_log_dialog).grid(row=0, column=2, padx=2)
+        self.build_iso_bar()
 
         # Resizable content area. The file browser follows the active editor tab,
         # so large workspaces do not become one enormous mixed file list.
@@ -3838,7 +3829,10 @@ class WorkbenchApp(tk.Tk):
         filter_box.grid(row=2, column=0, sticky="ew", padx=4, pady=(0, 4))
         filter_box.columnconfigure(1, weight=1)
         ttk.Label(filter_box, text="Filter").grid(row=0, column=0, sticky="w", padx=(0, 4))
-        ttk.Entry(filter_box, textvariable=self.supported_filter_var).grid(row=0, column=1, sticky="ew")
+        self.file_filter = ttk.Entry(filter_box, textvariable=self.supported_filter_var)
+        self.file_filter.grid(row=0, column=1, sticky="ew")
+        ttk.Button(filter_box, text="Clear", width=5, command=lambda: self.supported_filter_var.set("")).grid(row=0, column=2)
+        self.file_filter.bind("<Escape>", lambda _: self.supported_filter_var.set(""))
 
         self.supported_files_cache: List[Tuple[str, Path, Path]] = []
         self.supported_tree_paths: Dict[str, Tuple[str, Path, Path]] = {}
@@ -3858,13 +3852,14 @@ class WorkbenchApp(tk.Tk):
         supported_scroll_x = ttk.Scrollbar(supported_list_frame, orient="horizontal", command=self.supported_tree.xview)
         supported_scroll_x.grid(row=1, column=0, sticky="ew")
         self.supported_tree.configure(yscrollcommand=supported_scroll.set, xscrollcommand=supported_scroll_x.set)
+        self.supported_tree.bind("<Return>", lambda _: self.open_selected_supported_file())
         self.supported_tree.bind("<Double-Button-1>", self._on_supported_tree_double_click)
 
         self.supported_count_var = tk.StringVar(value="0 matching files / 0 supported")
         ttk.Label(left, textvariable=self.supported_count_var, anchor="w").grid(
             row=4, column=0, sticky="ew", padx=4, pady=(0, 2)
         )
-        ttk.Button(left, text="Open selected editor", command=self.open_selected_supported_file).grid(
+        ttk.Button(left, text="Open selected file", command=self.open_selected_supported_file).grid(
             row=5, column=0, sticky="ew", padx=4, pady=(2, 4)
         )
 
@@ -3897,17 +3892,17 @@ class WorkbenchApp(tk.Tk):
         self.msb_tab = ttk.Frame(main)
         self.log_tab = ttk.Frame(main)
         self.notes_tab = ttk.Frame(main)
-        main.add(self.globalb_tab, text="GLOBALB car editor")
-        main.add(self.bundle_tab, text="FRONTB / INGAMEB strings")
-        main.add(self.texture_tab, text="Game textures")
-        main.add(self.language_tab, text="Language strings")
+        main.add(self.globalb_tab, text="Car data")
+        main.add(self.bundle_tab, text="Bundles")
+        main.add(self.texture_tab, text="Textures")
+        main.add(self.language_tab, text="Language")
         main.add(self.cars_tab, text="3D Cars")
-        main.add(self.track_tab, text="Track extractor")
-        main.add(self.championship_tab, text="Championship events")
+        main.add(self.track_tab, text="Tracks")
+        main.add(self.championship_tab, text="Championship")
         main.add(self.hot_pursuit_tab, text="Hot Pursuit events")
-        main.add(self.msb_tab, text="MSB engine audio")
+        main.add(self.msb_tab, text="Audio")
         main.add(self.log_tab, text="Log")
-        main.add(self.notes_tab, text="Rebuild notes")
+        main.add(self.notes_tab, text="Workflow")
 
         self.supported_tab_rules = {
             str(self.globalb_tab): (
@@ -4076,17 +4071,14 @@ class WorkbenchApp(tk.Tk):
             "  logs/                   timestamped session logs\n"
             "  tools/                  optional user-managed external tools\n"
             "  workspaces/             new extracted ISO workspaces and build reports\n\n"
-            "Recommended ISO workflow:\n"
-            "1) Open a clean NFS HP2 PS2 ISO.\n"
-            "2) Extract ISO archives.\n"
-            "3) Unpack ZZDATA. Existing extraction trees are moved aside so stale files cannot survive.\n"
-            "   Known hash-named files are recovered automatically; Diablo geometry is moved into the real ZZDATA/CARS/DIABLO archive tree and verified.\n"
-            "4) Edit supported workspace files and use Save / Replace Source.\n"
-            "5) Click Create ISO and choose the exact output folder and filename.\n"
-            "   If every edited archive entry kept its original byte size, the suite uses the quick reusable in-place writer.\n"
-            "   If any edited archive entry grew or shrank, the suite rebuilds ZDIR/ZZDATA and resizes the ISO automatically.\n"
-            "6) Stop/reset PCSX2 and boot the ISO path you selected. The chosen path is remembered for this source ISO.\n\n"
-            "The legacy Ekey repack route and separate ISO mode buttons are removed from the primary UI.\n\n"
+            "Direct ISO workflow\n"
+            "1. Open ISO (Ctrl+O). Select a tool, then double-click a file on the left.\n"
+            "2. Save inside the editor. GLOBALB uses Save / Sync BUN + LZC.\n"
+            "3. Review edits shows files that differ from the read-only source.\n"
+            "4. Stop PCSX2. Save ISO (Ctrl+S) creates a new copy, then reuses it. Save ISO As chooses a new target.\n"
+            "5. Boot the output ISO. Reopen the clean source to continue editing the same cache.\n\n"
+            "Tools → Load filename list accepts an optional FileNames.list for additional paths.\n"
+            "Tools → Open ISO in legacy mode keeps full extraction and older projects separate.\n\n"
             "Supported executable: NFS HP2 PS2 NTSC-U SLUS_203.62. Keep a clean source ISO and use a separate output filename."
         )
         self.notes_text = tk.Text(self.notes_tab, wrap="word")
@@ -4167,7 +4159,10 @@ class WorkbenchApp(tk.Tk):
     def destroy(self) -> None:
         """Stop the repeating UI pump before closing the application."""
 
-        if getattr(self, "_shutting_down", False):
+        if getattr(self, "globalb_editor", None) and getattr(self.globalb_editor, "pair_saving", False):
+            messagebox.showinfo("Saving GLOBALB", "Wait for the synchronized pair to finish saving.")
+            return
+        if self.saving_iso or getattr(self, "_shutting_down", False):
             return
         self._shutting_down = True
         for attr in ("_ui_pump_after_id", "_main_sash_after_id"):
@@ -4430,10 +4425,10 @@ class WorkbenchApp(tk.Tk):
         out_path.write_text("\\n".join(self.log_lines) + "\\n", encoding="utf-8")
         messagebox.showinfo("Log exported", f"Saved log to:\\n{out_path}")
 
-    def open_iso_dialog(self) -> None:
+    def open_iso_dialog(self, legacy=False) -> None:
         path = filedialog.askopenfilename(title="Open NFS HP2 PS2 ISO", filetypes=[("ISO files", "*.iso"), ("All files", "*.*")])
         if path:
-            self.open_iso(Path(path))
+            self.open_iso(Path(path), legacy=legacy)
 
     def _workspace_map(self) -> Dict[str, str]:
         mapping = self.settings.get("workspace_by_iso")
@@ -4449,6 +4444,10 @@ class WorkbenchApp(tk.Tk):
 
     def _set_workspace(self, path: Path, *, persist: bool = True, refresh: bool = True, reason: str = "Workspace set") -> Path:
         normalized = normalize_workspace_selection(path)
+        if normalized.name.startswith("direct-") and (normalized.parent == WORKSPACE_DIR.resolve()):
+            messagebox.showwarning("Direct cache", "Reopen its original ISO instead of selecting the cache folder.")
+            return normalized
+        self._legacy_mode()
         self.workspace = normalized
         if persist:
             self.settings["last_workspace"] = str(normalized)
@@ -4474,7 +4473,8 @@ class WorkbenchApp(tk.Tk):
 
         if saved_iso and saved_iso.is_file():
             usable_workspace = saved_workspace if saved_workspace and saved_workspace.exists() else None
-            self.open_iso(saved_iso, workspace_override=usable_workspace, quiet=True)
+            self.open_iso(saved_iso, workspace_override=usable_workspace, quiet=True,
+                          legacy=not self.settings.get("direct_mode", usable_workspace is None))
             return
 
         if saved_workspace and saved_workspace.exists():
@@ -4484,7 +4484,7 @@ class WorkbenchApp(tk.Tk):
         self.update_workspace_status()
         self.refresh_supported_files()
 
-    def open_iso(self, iso_path: Path, *, workspace_override: Optional[Path] = None, quiet: bool = False) -> None:
+    def _open_legacy_iso(self, iso_path: Path, *, workspace_override: Optional[Path] = None, quiet: bool = False) -> None:
         try:
             reader = IsoReader(iso_path)
             zdir = reader.find_entry(["NFSHP2", "ZDIR.BIN"])
@@ -4492,6 +4492,7 @@ class WorkbenchApp(tk.Tk):
             reader.close()
 
             self.iso_path = iso_path
+            self._legacy_mode()
             self.iso_zdir_entry = zdir
             self.iso_zzdata_entry = zzdata
 
@@ -4504,7 +4505,7 @@ class WorkbenchApp(tk.Tk):
                 chosen_workspace = normalize_workspace_selection(workspace_override)
             elif mapped_workspace and Path(mapped_workspace).exists():
                 chosen_workspace = normalize_workspace_selection(Path(mapped_workspace))
-            elif previous_iso and canonical_path_key(Path(previous_iso)) == canonical_path_key(iso_path) and previous_workspace and Path(previous_workspace).exists():
+            elif not Path(previous_workspace).name.startswith("direct-") and previous_iso and canonical_path_key(Path(previous_iso)) == canonical_path_key(iso_path) and previous_workspace and Path(previous_workspace).exists():
                 chosen_workspace = normalize_workspace_selection(Path(previous_workspace))
             else:
                 chosen_workspace = default_workspace
@@ -4547,6 +4548,9 @@ class WorkbenchApp(tk.Tk):
 
     def update_workspace_status(self) -> None:
         if not hasattr(self, "workspace_status_var"):
+            return
+        if self.direct:
+            self.workspace_status_var.set(f"{len(self.direct.files)} paths resolved • Files load on demand")
             return
         if not self.workspace:
             self.workspace_status_var.set("Workspace: none selected")
@@ -4603,6 +4607,9 @@ class WorkbenchApp(tk.Tk):
         return self.workspace
 
     def extract_iso_archives(self) -> None:
+        if self.direct:
+            messagebox.showinfo("Direct ISO active", "For full extraction, first choose Tools → Open ISO in legacy mode.")
+            return
         def task():
             if not self.iso_path or not self.iso_zdir_entry or not self.iso_zzdata_entry:
                 raise RuntimeError("Open an ISO first.")
@@ -4628,6 +4635,9 @@ class WorkbenchApp(tk.Tk):
         self.run_bg("Extract ISO archives", task)
 
     def unpack_zzdata(self) -> None:
+        if self.direct:
+            messagebox.showinfo("Direct ISO active", "For full extraction, first choose Tools → Open ISO in legacy mode.")
+            return
         existing_root = self.find_extracted_root()
         if existing_root and any(path.is_file() for path in existing_root.rglob("*")):
             proceed = messagebox.askyesno(
@@ -4677,6 +4687,9 @@ class WorkbenchApp(tk.Tk):
         self.run_bg("Unpack ZZDATA", task)
 
     def recover_known_unknowns(self) -> None:
+        if self.direct:
+            messagebox.showinfo("Direct ISO active", "For full extraction, first choose Tools → Open ISO in legacy mode.")
+            return
         def task():
             root = self.find_extracted_root()
             if not root:
@@ -4695,7 +4708,11 @@ class WorkbenchApp(tk.Tk):
         root = self.find_extracted_root()
         self.supported_files_cache = []
 
-        if root:
+        if self.direct:
+            self.supported_files_cache = [
+                ("ISO", self.direct.path(name), Path(name)) for name in self.direct.files
+            ]
+        elif root:
             names = [
                 "GLOBALB.LZC",
                 "GLOBALB.BUN",
@@ -4732,6 +4749,7 @@ class WorkbenchApp(tk.Tk):
         return getattr(self, "supported_tab_rules", {}).get(selected, ("Supported files", lambda path: True))
 
     def _on_main_tab_changed(self, _event=None) -> None:
+        self._prepare_event_files()
         self.populate_supported_files_from_cache()
         if hasattr(self, "championship_tab") and self.main_notebook.select() == str(self.championship_tab):
             self.after_idle(self.championship_explorer.on_tab_activated)
@@ -4773,7 +4791,7 @@ class WorkbenchApp(tk.Tk):
             self.supported_files_frame.configure(text=f"Files for: {tab_name} ({matching_count})")
 
         if not grouped:
-            message = "No matching files for this tab"
+            message = "No matching files for this tab" if self.workspace else "Open an ISO to browse files"
             if tab_name in {"Log", "Rebuild notes"}:
                 message = "This tab does not use workspace files"
             self.supported_tree.insert("", "end", text=message, open=False)
@@ -4828,6 +4846,10 @@ class WorkbenchApp(tk.Tk):
         _source, path, _rel = selected_entry
 
         try:
+            if self.direct and _source == "ISO":
+                path = self.direct.stage(_rel.as_posix())
+                if path.stem == "GEOMETRY":
+                    self.direct.stage_named("GLOBALB.BUN")
             upper = path.name.upper()
             self.log(f"Opening supported file: {path}")
 
@@ -5034,8 +5056,11 @@ class WorkbenchApp(tk.Tk):
         self.save_settings()
         return output
 
-    def create_iso(self) -> None:
+    def create_iso(self, save_as=False) -> None:
         """Choose and run the fastest safe ISO build automatically."""
+        if self.direct:
+            self._save_direct(save_as)
+            return
 
         if not self.iso_path:
             messagebox.showwarning("No ISO opened", "Open the clean/original NFS HP2 PS2 ISO first.")
@@ -5508,6 +5533,10 @@ class WorkbenchApp(tk.Tk):
 
     def open_traffic_unlocker(self, initial_tab: str = "patch") -> None:
         try:
+            if self.direct and initial_tab != "cheats":
+                self.direct.stage_named("GLOBALB.BUN", "GLOBALB.LZC")
+                if self.direct.slus:
+                    self.direct.stage(SLUS)
             dialog = TrafficUnlockerDialog(
                 self,
                 get_workspace=lambda: self.workspace,
@@ -5533,15 +5562,9 @@ class WorkbenchApp(tk.Tk):
     def show_workflow_notes(self) -> None:
         messagebox.showinfo(
             "Workflow notes",
-            "ISO workflow:\n\n"
-            "Open ISO -> Extract archives -> Unpack ZZDATA -> edit a supported workspace file or use Mods -> Game Patches / Traffic Unlocks -> "
-            "Save/Apply -> Create ISO.\n\n"
-            "When reopening the suite, the last existing workspace is restored automatically. Use Refresh in the left file browser if files were "
-            "added or changed outside the tool. Open workspace accepts the workspace root, zzdata_extracted, or the inner ZZDATA folder. Do not "
-            "run Unpack ZZDATA again just to repopulate the list.\n\n"
-            "Create ISO always opens a Save dialog and remembers the selected path for the current source ISO. The suite automatically uses the "
-            "quick reusable writer when edited files remain the same size, or rebuilds ZDIR/ZZDATA when any archive entry grew or shrank. "
-            "Stop/reset PCSX2 before rebuilding an ISO that is currently mounted.\n\n"
+            "Open ISO → open a file on the left → save in the editor → stop PCSX2 → Save ISO.\n\n"
+            "Use Review edits for saved differences. The working ISO is separate. Save ISO As selects another target. "
+            "To resume, open the original ISO. Optional extraction is under Tools in legacy mode.\n\n"
             "Track extraction is read-only: open a TRACKB##.LZC/BUN in Supported Files, select the Track extractor tab, "
             "and create an organized folder named from the embedded track identity."
         )
@@ -5558,7 +5581,7 @@ def main() -> int:
         ensure_user_directories()
         checks = {
             "version": APP_VERSION,
-            "patch_registry": (RESOURCE_ROOT / "scripts" / "data" / "slus_game_patches_ntscu.json").is_file(),
+            "patch_registry": HAS_SLUS_CATALOG and (RESOURCE_ROOT / "scripts" / "data" / "slus_game_patches_ntscu.json").is_file(),
             "user_guide": (RESOURCE_ROOT / "docs" / "user-guide" / "USER_GUIDE.md").is_file(),
             "settings_parent_writable": os.access(SETTINGS_FILE.parent, os.W_OK),
         }
@@ -5569,7 +5592,7 @@ def main() -> int:
         else:
             checks["py7zr"] = True
         print(json.dumps(checks, sort_keys=True))
-        return 0 if all(value for key, value in checks.items() if key != "version") else 3
+        return 0 if all(value for key, value in checks.items() if key != "version" and (key != "patch_registry" or HAS_SLUS_CATALOG)) else 3
 
     if tk is None:
         print("Tkinter is not available in this Python installation.", file=sys.stderr)
