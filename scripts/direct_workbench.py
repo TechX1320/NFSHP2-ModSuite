@@ -62,6 +62,38 @@ class DirectWorkbench:
             return ()
         return path.read_text("utf-8-sig", errors="replace").splitlines()
 
+    def export_iso_files(self):
+        if self.saving_iso:
+            return
+        from iso_export_ui import ExportDialog
+        path = self.direct.source if self.direct else self.iso_path
+        if not path:
+            filename = filedialog.askopenfilename(title="Read files from HP2 ISO", filetypes=[("ISO", "*.iso")])
+            if not filename:
+                return
+            path = Path(filename)
+        try:
+            ExportDialog(self, path, tuple(self.direct.files) if self.direct else self._filename_list())
+        except Exception as exc:
+            messagebox.showerror("Could not open ISO for export", str(exc), parent=self)
+
+    def _save_target(self, disc):
+        saved = self.settings.get("direct_outputs", {}).get(disc.key)
+        if saved:
+            return Path(saved), ""
+        for original, out in self.settings.get("iso_output_by_source", {}).items():
+            if out and Path(out) == disc.source:
+                return None, (f"{disc.source.name} was opened as the read-only source. "
+                              f"To resume quick saves to this working copy, reopen the original ISO.\n{original}\n"
+                              "Edits made in this separate workspace stay here.")
+        for original, out in self.settings.get("iso_output_by_source", {}).items():
+            if out and Path(original) == disc.source:
+                if disc.can_update(Path(out)):
+                    return Path(out), ""
+                return None, ("This path has an older project, but its output could not be verified "
+                              "in the current workspace. The source or cache may have changed.")
+        return None, ""
+
     def export_iso_report(self):
         if not self.direct:
             messagebox.showinfo("Direct ISO", "Open the source ISO first.")
@@ -158,9 +190,10 @@ class DirectWorkbench:
             return
         if messagebox.askokcancel(
                 "Experimental • BMW M5 NFS Edition",
-                "Create a separate 65-car ISO using your saved changes?\n\n"
+                "This experiment always builds a separate full copy to protect your working ISO.\n\n"
                 "BMWM5HP shares the M5 model, uses Imola Red and adds 10% to the saved M5 power curve. "
-                "Only the new car gets the starter setting. All existing records stay intact.\n\n"
+                "All existing records stay intact. The tested PS2 menu only scans 64 records. "
+                "This data-only test adds record 65 without extending that menu.\n\n"
                 "The game may ignore the extra slot or crash. Test with a disposable memory card. "
                 "Your regular Ctrl+S target stays unchanged."):
             self._save_direct(True, experiment=True)
@@ -174,9 +207,9 @@ class DirectWorkbench:
             messagebox.showwarning("Unsaved car edits", "Use Save / Sync BUN + LZC and wait for confirmation first.")
             return
         outputs = self.settings.setdefault("direct_outputs", {})
-        saved = outputs.get(disc.key)
+        quick_only = False
+        reuse = False
         try:
-            reuse = bool(not save_as and saved and disc.can_update(Path(saved)))
             if experiment:
                 name = filedialog.asksaveasfilename(
                     parent=self, title="New experimental image", initialdir=str(disc.source.parent),
@@ -187,9 +220,34 @@ class DirectWorkbench:
                 if output.exists():
                     raise ValueError("Use a new filename to protect your regular ISO.")
             else:
-                output = Path(saved) if reuse else self._select_iso_output_path()
-            if not output:
-                return
+                saved, context = self._save_target(disc)
+                receipt, reason = disc.output_status(saved)
+                reuse = bool(not save_as and receipt)
+                if not reuse and not save_as:
+                    why = context or reason
+                    self.log(f"Save ISO needs Save As • {why}")
+                    messagebox.showinfo("Why Save ISO needs a destination",
+                                        f"{why}\n\nA new filename makes a full copy. "
+                                        "Keep opening the original source to quick-save to its verified copy.",
+                                        parent=self)
+                output = saved if reuse else self._select_iso_output_path()
+                if not output:
+                    return
+                if not reuse:
+                    receipt, reason = disc.output_status(output)
+                layout = disc.layout_reason(receipt)
+                quick_only = bool(receipt and not layout)
+                if layout or (not receipt and output.exists()):
+                    detail = layout or reason
+                    self.log(f"Full ISO build • {detail}")
+                    if not messagebox.askokcancel(
+                            "Full ISO rebuild required",
+                            f"{detail}\n\nThe tool will build a complete image and save it to\n{output}\n\n"
+                            "Allow space for a full ISO. Continue?", parent=self):
+                        return
+                if quick_only:
+                    self.log(f"Quick Save • Verified working copy {output}")
+
         except Exception as exc:
             messagebox.showerror("Select output ISO", str(exc))
             return
@@ -223,10 +281,10 @@ class DirectWorkbench:
                 self.hint.set(f"65 records verified in {output.name} • Regular Save ISO target unchanged")
                 messagebox.showinfo("M5 test image created",
                                     f"{output}\n\nVerified BMWM5HP as record 65 with starter eligibility. "
-                                    "Cold boot with a fresh profile and look for the red M5 before racing. "
-                                    "In-game availability is unconfirmed.")
+                                    "The tested PS2 menu still stops at 64. This verifies the database only.")
                 return
             outputs[disc.key] = str(output)
+            self._remember_iso_output(output)
             self.save_settings()
             self.stop_busy("Verified")
             summary = f"{result.mode}   •   {result.written:,} bytes written   •   {output}"
@@ -247,7 +305,7 @@ class DirectWorkbench:
                     result = build_m5_trial(disc, output, self.log)
                     self.post_ui(lambda: finish(result=result))
                     return
-                result = disc.build(output, log=self.log, overwrite=not reuse)
+                result = disc.build(output, log=self.log, overwrite=not reuse, quick_only=quick_only)
                 traffic = verify_saved_traffic(disc, output)
                 if traffic:
                     self.log("Saved ISO read-back • " + traffic.detail())

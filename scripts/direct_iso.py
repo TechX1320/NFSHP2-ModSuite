@@ -101,6 +101,7 @@ class ISOIndex:
         self.stamp = _stamp(self.source)
         with PrimaryIso9660(self.source) as iso:
             tree = iso.walk()
+        self.disc_entries = tuple(tree)
 
         def locate(name, optional=False):
             hits = [x for x in tree if x.path.upper() == name]
@@ -168,6 +169,15 @@ class ISOIndex:
                     raise ValueError(f"Conflicting ZDIR mirrors for {name}. No unique source.")
             return data
 
+    def resolve_car_paths(self):
+        # GLOBALB contains the vehicle paths, including regional and traffic cars.
+        cars = {"OPEL", "BMWM5", "DIABLO", "VAUXHALL"}
+        for name in list(self.files):
+            if Path(name).name == "GLOBALB.BUN":
+                cars.update(m[1].decode().upper() for m in CAR_PATH.finditer(self.original(name)))
+        self._register(f"CARS/{car}/{file}" for car in sorted(cars) for file in CAR_FILES)
+
+
 class DirectISO(ISOIndex):
     """Only materialized files are eligible for editing. All offsets come from the ISO."""
 
@@ -176,12 +186,7 @@ class DirectISO(ISOIndex):
         self.workspace = home.resolve() / ("direct-" + self.key[:24])
         self.root = self.workspace / "zzdata_extracted" / "ZZDATA"
         self.root.mkdir(parents=True, exist_ok=True)
-        # GLOBALB contains the vehicle paths, including regional and traffic cars.
-        cars = {"OPEL", "BMWM5", "DIABLO", "VAUXHALL"}
-        for name in list(self.files):
-            if Path(name).name == "GLOBALB.BUN":
-                cars.update(m[1].decode().upper() for m in CAR_PATH.finditer(self.original(name)))
-        self._register(f"CARS/{car}/{file}" for car in sorted(cars) for file in CAR_FILES)
+        self.resolve_car_paths()
         # Remember resolved names independently of an optional external list.
         # Otherwise removing that list could silently drop edits on a later save.
         resolved = self.workspace / "resolved.txt"
@@ -366,18 +371,67 @@ class DirectISO(ISOIndex):
     def _receipt(self, output):
         return self.workspace / "outputs" / (_digest(str(output).encode()) + ".json")
 
-    def _verified_receipt(self, output):
+    def output_status(self, output):
+        """Return a trusted build receipt or the specific reason to open Save As."""
+        if not output:
+            return None, "This source has no working copy yet. The open ISO stays read-only."
+        output = Path(output)
+        if output.is_symlink():
+            return None, "The previous output is now a symbolic link."
+        output = output.resolve()
+        if output == self.source:
+            return None, "This image is open as the read-only source."
+        if not output.is_file():
+            return None, f"The last working copy was moved or deleted.\n{output}"
+        if output.stat().st_nlink != 1:
+            return None, "The previous output has multiple hard links."
         record = self._receipt(output)
-        if not record.exists() or not output.exists():
-            return None
-        meta = json.loads(record.read_text("utf-8"))
-        if (meta.get("source") != self.key or meta.get("path") != str(output)
-                or meta.get("stamp") != _stamp(output)):
-            return None
-        return meta
+        if not record.is_file():
+            return None, "No verification record was found for this output in the current workspace."
+        try:
+            meta = json.loads(record.read_text("utf-8"))
+            if (not isinstance(meta, dict) or not isinstance(meta.get("regions"), dict)
+                    or not isinstance(meta.get("grown"), bool)
+                    or not isinstance(meta.get("stamp"), list)
+                    or any(not k.isdecimal() or not isinstance(v, list) or len(v) != 2
+                           or type(v[0]) is not int or v[0] <= 0 or not isinstance(v[1], str)
+                           or not re.fullmatch("[0-9a-f]{64}", v[1])
+                           for k, v in meta["regions"].items())):
+                raise ValueError("Invalid record")
+        except (OSError, ValueError):
+            return None, "The verification record for the previous output is unreadable or incomplete."
+        if meta.get("source") != self.key or meta.get("path") != str(output):
+            return None, "The verification record belongs to another source or output path."
+        stamp = _stamp(output)
+        if meta["stamp"] != stamp:
+            reason = ("The previous output was replaced or moved to another volume."
+                      if meta["stamp"][:2] != stamp[:2] else
+                      "The previous output changed size outside this project."
+                      if meta["stamp"][2:3] != stamp[2:3] else
+                      "The previous output's timestamp changed since the last verified save.")
+            return None, f"{reason}\n{output}"
+        return meta, ""
+
+    def _verified_receipt(self, output):
+        return self.output_status(output)[0]
 
     def can_update(self, output):
-        return bool(self._verified_receipt(output.resolve()))
+        return self._verified_receipt(output) is not None
+
+    def layout_reason(self, receipt):
+        """Fast preview using file sizes only. Build checks the actual payloads again."""
+        for name, rows in self.files.items():
+            path = self.root / name
+            if path.is_file():
+                length = path.stat().st_size
+                for row in rows:
+                    extra = self._extra(row.offset, row.size, length)
+                    if extra:
+                        return (f"{name} needs {extra:,} extra bytes of archive space. "
+                                "Later files must move to new sectors.")
+        if receipt and receipt["grown"]:
+            return "The last build moved files to new sectors. This save must restore the original layout."
+        return ""
 
     def _regions(self, index, edits, changes):
         # (ISO offset, clean length, replacement). Include the index for resized entries.
@@ -439,7 +493,7 @@ class DirectISO(ISOIndex):
                 raise
         return sum(len(data) for _, _, data in writes)
 
-    def build(self, output: Path, *, log: Callable = print, overwrite=False):
+    def build(self, output: Path, *, log: Callable = print, overwrite=False, quick_only=False):
         """A first build is transactional. Only our own verified copy is updated in place."""
         if output.is_symlink():
             raise ValueError("Select a standalone ISO output, not a symbolic link.")
@@ -458,15 +512,15 @@ class DirectISO(ISOIndex):
         with handle:
             handle.write(str(os.getpid()))
         try:
-            return self._build(output, log, overwrite)
+            return self._build(output, log, overwrite, quick_only)
         finally:
             lock.unlink(missing_ok=True)
 
-    def _build(self, output, log, overwrite):
+    def _build(self, output, log, overwrite, quick_only=False):
         before = _stamp(output) if output.exists() else None
-        receipt = self._verified_receipt(output)
-        if before and not receipt and not overwrite:
-            raise ValueError("Output is new to this project or changed externally. Use Save ISO As.")
+        receipt, reason = self.output_status(output)
+        if not receipt and (quick_only or (before and not overwrite)):
+            raise ValueError(f"Output is new to this project or changed externally. {reason} Use Save ISO As.")
         changes = self.changes()
         if not changes and not receipt:
             raise ValueError("No saved edits. Save the file in its editor before building the ISO.")
@@ -478,6 +532,14 @@ class DirectISO(ISOIndex):
             written = self._patch(output, regions, receipt["regions"])
             mode = "Incremental" if written else "Already current"
         else:
+            if quick_only:
+                raise ValueError("The archive layout changed during save. Retry to review the full rebuild.")
+            if not receipt:
+                log(f"Full copy • {reason}" if before else "Full copy • Creating a separate output image.")
+            if shift:
+                log(f"Archive growth • {shift:,} extra bytes. Later files must move.")
+            elif receipt and receipt["grown"]:
+                log("Full copy • Restoring the original sector layout.")
             # Isolate temporary names from existing user files and publish only after verification.
             with tempfile.TemporaryDirectory(dir=output.parent, prefix=".hp2-") as folder:
                 tmp = Path(folder) / "image.iso"

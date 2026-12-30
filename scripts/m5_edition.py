@@ -157,5 +157,5 @@ def build_m5_trial(disc: DirectISO, output: Path, log=print):
     if (len(records) != SLOT + 1 or _text(added, 0) != NAME or added[0xe4] != 1
             or _word(added, 0x53c) != STARTER):
         raise RuntimeError("BMWM5HP failed the starter eligibility check.")
-    log("Verified 65 records, BMWM5HP edition flag and starter eligibility 0. Test on a new profile.")
+    log("Verified 65 records, BMWM5HP edition flag and eligibility 0. The tested selector scans 64.")
     return result

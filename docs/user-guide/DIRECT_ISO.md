@@ -1,4 +1,4 @@
-# Direct ISO testing • v0.14.0-beta.2
+# Direct ISO testing • v0.14.0-beta.3
 
 Use an untouched NTSC-U HP2 PS2 image (SLUS-20362). Test on a separate working copy. Keep a backup. This branch has been exercised with synthetic disc layouts and real asset pairs, and still needs retail-disc testing.
 
@@ -12,6 +12,23 @@ Use an untouched NTSC-U HP2 PS2 image (SLUS-20362). Test on a separate working c
 6. Stop emulation, change the ratio again, sync the pair and press **Ctrl+S**. Look for **Incremental** and a byte count. If files need more sectors, **Resized** builds a fresh image instead. **Ctrl+Shift+S** chooses another output.
 7. Exit the tool, relaunch and reopen the **original**. Confirm the edited value persisted. Restore the original ratio, sync and save. Recompression can change compressed bytes even when the decoded data is stock.
 
+## Export a file without unpacking the whole disc
+
+1. Choose **Tools → Export files from ISO…**. Check the path at the top. **Choose another ISO…** inspects another image without changing your editing project or Ctrl+S target.
+2. Search for `SLUS_203.62`, a folder, an archive filename or a hash. Double-click a file or select **Save file…**. Use a new name. The exporter protects existing files. For several files, Ctrl-click or Shift-click the rows and use **Export to folder…** or **Export ZIP…**. Changing the search clears the selection.
+3. **ISO** contains the regular disc files. **ZZDATA** lists archive entries. **Unresolved** lists unknown names by hash and sector. Exporting the ISO entry `NFSHP2/ZZDATA.BIN` copies the entire archive. Select individual entries under ZZDATA to avoid this.
+4. Exports read the selected ISO directly. To include your edits, save the ISO first and select that output. Keep game files private. No files are uploaded.
+
+**Select roster files** selects the available SLUS and FRONTB files, checks the executable, and compares both GLOBALB copies in the image. It reports eligibility values from the database. An existing profile can have earned additional unlocks. To check a clean source, look for **SLUS matches clean NTSC-U**. The six smaller checks identify known 64-car code paths, independently of the whole-file hash. An unknown code path leaves capacity unconfirmed.
+
+## Why Save ISO asks for a destination
+
+The open ISO is always read-only. Reopen the same original image and use Ctrl+S to keep updating its working copy. Opening the working copy as a new source creates a separate project. If you edit that new project, save it under another name to retain those edits.
+
+Ctrl+S explains when it cannot verify a working copy. Examples include the first save, a missing output, an older workspace, a missing or damaged verification record, or an output changed outside this project. The message appears before the file picker and goes into the log. Save As lets you pick a new target explicitly.
+
+Even with a verified output, an edit that outgrows its allocated sectors can require a full rebuild. The prompt identifies a growing file and the extra space needed. A previous resized image also needs a full copy to restore the original layout. You can cancel before writing. A new M5 experiment always uses its own separate image.
+
 ## Traffic unlock and quick save
 
 1. Close the old tool and start this version with the same test launcher. Reopen the original source ISO you used for editing. This resumes the same cache. Verify your tuning in Car data.
@@ -24,8 +41,22 @@ Use an untouched NTSC-U HP2 PS2 image (SLUS-20362). Test on a separate working c
 
 1. Save your normal edits first. Choose **Mods → Build BMW M5 NFS Edition test ISO…** and give it a new name. The test includes the saved workspace changes. It keeps the normal cache, existing output and Ctrl+S target intact. Allow space for another ISO.
 2. This adds **BMWM5HP** as record 65 and one Imola Red paint entry. It shares the M5 model and uses 110% of your saved M5 power curve. A uniform +20% tune therefore yields +32% compared to stock. The export preserves all 64 existing records and their paints. It refuses unsupported layouts and repeat additions.
-3. The new car uses the HP marker and starter eligibility 0. The exporter verifies both settings inside the ISO. Menu support, new-profile availability and save compatibility remain experimental. The game could ignore the new ID or crash. Use a separate memory card and a fresh profile. Do not use your regular save.
-4. Cold boot the test ISO. Before completing any events, check the car selector for both the standard M5 and a second red M5. Check whether the second one is selectable, loads a race and returns to the menu. If missing, locked, mislabeled or unstable, record the exact screen and export the ISO index report. Revert by booting the regular ISO with its original memory card.
+3. The tested NTSC-U build loaded the game with 65 rows on disc and still showed 22/64 with traffic enabled. The new car has the HP marker and eligibility 0. The first 64 rows include 22 such entries, the whole table includes 23. This experiment does not expand the runtime selector.
+4. Use **Tools → Export files from ISO… → Choose another ISO…** to inspect the test output. Click **Select roster files** and read the counts without rebuilding. Keep experimental profiles on a separate memory card.
+
+### Roster research
+
+The following observations apply to the inspected NTSC-U executable with traffic patches. These are PS2 virtual addresses for reference.
+
+| Routine | Observed behavior |
+|---|---|
+| `0x187F98` | Registers the GLOBALB vehicle table and initializes 64 records with a 0x560 stride. |
+| `0x183C70` | Checks eligibility for 64 records during regular vehicle selection. |
+| `0x1944E8` | Walks 64 menu entries with a 0x18 stride when constructing the selection list. |
+| `0x24B2A0` and `0x24B348` | Count unlocked and total vehicles by group. Both traverse 64 rows. |
+| `0x187928` and `0x187D10` | The 64 entries occupy 0x600 bytes. Another field starts at that same offset. |
+
+The image check compares fingerprints of these ranges. Changing the displayed total alone would leave the selection list unchanged. Extending the list in place risks overwriting the next field. A playable addition needs separate storage and testing of menu, race and profile behavior.
 
 ## What to check
 

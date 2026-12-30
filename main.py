@@ -3802,6 +3802,7 @@ class WorkbenchApp(DirectWorkbench, tk.Tk):
 
         tools_menu = tk.Menu(menubar, tearoff=False)
         tools_menu.add_command(label="Load filename list…", command=self.select_names)
+        tools_menu.add_command(label="Export files from ISO…", command=self.export_iso_files)
         tools_menu.add_command(label="Export ISO index report…", command=self.export_iso_report)
         tools_menu.add_separator()
         tools_menu.add_command(label="Open ISO in legacy mode…", command=lambda: self.open_iso_dialog(legacy=True))
@@ -5098,10 +5099,14 @@ class WorkbenchApp(DirectWorkbench, tk.Tk):
             )
             return None
 
+        if not self.direct:
+            self._remember_iso_output(output)
+            self.save_settings()
+        return output
+
+    def _remember_iso_output(self, output: Path) -> None:
         self._iso_output_map()[canonical_path_key(self.iso_path)] = str(output)
         self.settings["last_iso_output"] = str(output)
-        self.save_settings()
-        return output
 
     def create_iso(self, save_as=False) -> None:
         """Choose and run the fastest safe ISO build automatically."""
