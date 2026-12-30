@@ -19,7 +19,7 @@ class Source:
     make: str
 
 
-def source(viv, geomdata, ini):
+def source(viv, geomdata, ini, archive=''):
     from hp2_pc_paint import _members
     objects = dict(_members(viv))
     if not {'car.o', 'car.fsh'} <= objects.keys():
@@ -31,11 +31,15 @@ def source(viv, geomdata, ini):
     make = ''
     if 'CORVETTE Z06' in title.upper():
         make, key = 'Chevrolet', 'C7Z06'
+    elif '918 SPYDER' in title.upper():
+        make, key = 'Porsche', 'P918'
     elif title:
         words = re.sub(r'^\d{4}\s+', '', title).split()
         if len(words) >= 2:
             make = words[0]
             key = ('PC'+re.sub('[^A-Z0-9]', '', ''.join(words[1:]).upper()))[:12]
+    if not title and 'OXIA' in archive.upper():
+        title, make, key = 'Peugeot Oxia', 'Peugeot', 'OXIA'
     return Source(objects['car.o'], objects['car.fsh'], parts, title, key, make)
 
 
@@ -90,6 +94,54 @@ def _tables(raw):
     return data, primitives, offsets
 
 
+def _parts(data, count, offsets, ini):
+    """Use the counted, relocated array of part names used by this car.o.
+
+    Replacement mods often leave the original car's geomdata.ini in place.
+    Never guess wheel order from that file or search for isolated names.
+    """
+    def word(at):
+        return struct.unpack_from('<I', data, at)[0]
+
+    tables = {word(p) for p in offsets if 4 <= p <= len(data)-4 and word(p-4) == count}
+    candidates = set()
+    for table in tables:
+        if table not in offsets or table+4*count > len(data):
+            continue
+        start = word(table)
+        if start < 4 or data[start-4:start] != b'car\0':
+            continue
+        names = []
+        for p in range(table, table+4*count, 4):
+            if p not in offsets or word(p) != start:
+                break
+            end = data.find(b'\0', start, min(table, start+192))
+            if end <= start or not re.fullmatch(rb'[ -~]+', data[start:end]):
+                break
+            names.append(data[start:end].decode('ascii'))
+            start = end+1
+        if len(names) == count:
+            candidates.add(tuple(names))
+    if len(candidates) == 1:
+        return candidates.pop()
+    if len(candidates) > 1:
+        raise ValueError("Multiple conflicting part lists inside car.o.")
+    if (len(ini) == count and all(ini)
+            and b''.join(n.encode('latin1')+b'\0' for n in ini) in data):
+        return ini
+    raise ValueError("Missing or invalid car.o part list. Include this model's matching geomdata.ini.")
+
+
+def _wheel(name):
+    match = re.search(r'WHEEL_(FRONT|REAR)_(LEFT|RIGHT)', name)
+    if match:
+        return match.groups()
+    short = re.search(r'(?:^|_)W([FR])([LR])(?:SHAPE|_|$)', name)
+    if short:
+        return ('FRONT' if short[1] == 'F' else 'REAR',
+                'LEFT' if short[2] == 'L' else 'RIGHT')
+
+
 def _mesh(data, command, offsets):
     import numpy as np
     # Geometry commands carry stride, vertex offset/count, then index offset/count.
@@ -103,40 +155,51 @@ def _mesh(data, command, offsets):
         raise ValueError("Invalid PC vertex or strip range.")
     v = np.frombuffer(data, '<f4', count*10, start).reshape(-1,10)
     strip = np.frombuffer(data, '<u2', length, pos).astype(np.int32)
-    if (strip.max() >= count or not np.isfinite(v).all() or abs(v[:, :3]).max() > 10
-            or abs(v[:, 4:7]).max() > 1.01 or abs(v[:, 8:]).max() > 32):
-        raise ValueError("Invalid PC geometry values or indices.")
+    # Some mod exporters use a zero vertex and this non-drawing strip
+    # for an unused slot. Recognize only the exact empty record.
+    if count == 1 and length == 4 and not v.any() and strip.tolist() == [0, 0, 0, 1]:
+        strip[-1] = 0
+    if strip.max() >= count:
+        raise ValueError(f"Strip index {strip.max()} exceeds the {count}-vertex mesh.")
+    if (not np.isfinite(v).all() or abs(v[:, :3]).max() > 10
+            or abs(v[:, 8:]).max() > 32):
+        raise ValueError("Invalid PC geometry values.")
+    # A scaled source mesh can have non-unit normals. Preserve their
+    # directions, leave zero vectors for the normal generator.
+    normals = v[:, [6,4,5]].astype(float)
+    length = np.linalg.norm(normals, axis=1)
+    if length.max() > 2:
+        raise ValueError("Invalid PC geometry normals.")
+    normals /= np.where(length > 1e-6, length, 1)[:,None]
     faces = np.column_stack((strip[2:], strip[1:-1], strip[:-2]))
     # Degenerates between strips affect parity even though they never draw.
     faces[1::2] = faces[1::2, ::-1]
     faces = faces[(np.diff(np.sort(faces, axis=1), axis=1) > 0).all(axis=1)]
     # PC right/up/back to PS2 forward/left/up, both measured in metres.
-    return v[:, [2,0,1]]*(-1.,-1.,1.), v[:, [6,4,5]]*(-1.,-1.,1.), v[:, 8:10], faces
+    return v[:, [2,0,1]]*(-1.,-1.,1.), normals*(-1.,-1.,1.), v[:, 8:10], faces
 
 
 def read_parts(src, addons=False):
     data, prim, offsets = _tables(src.geometry)
-    # The same part names in the wrong order would silently swap wheels
-    # and body panels. The supported object stores a contiguous name list.
-    if (len(src.parts) != len(prim) or not all(src.parts)
-            or b''.join(n.encode('latin1')+b'\0' for n in src.parts) not in data):
-        raise ValueError("The geomdata.ini part list must match car.o in order.")
+    parts = _parts(data, len(prim), offsets, src.parts)
     body, wheels = [], {}
     total = 0
-    for i, part in enumerate(src.parts):
+    for i, part in enumerate(parts):
         name = part.upper().split('~')[0]
         if ('_LOD' in name or 'MIDLOD' in name or '_BRAKE_' in name or 'DAMAGE' in name
                 or ('ADDON' in name and not addons)):
             continue
-        mesh = _mesh(data, prim[i], offsets)
+        try:
+            mesh = _mesh(data, prim[i], offsets)
+        except ValueError as exc:
+            raise ValueError(f"PC part {i} ({name}): {exc}") from exc
         if not len(mesh[3]):
             continue
         total += len(mesh[0])+len(mesh[3])
         if total > 350000:
             raise ValueError("This model exceeds the PC import budget.")
-        match = re.search(r'WHEEL_(FRONT|REAR)_(LEFT|RIGHT)', name)
-        if match:
-            axle = match.groups()
+        axle = _wheel(name)
+        if axle:
             if axle in wheels:
                 raise ValueError("Multiple meshes per PC wheel are unsupported.")
             wheels[axle] = mesh
@@ -189,30 +252,24 @@ def compile_model(roster, design, key, log=print, *, base=19, make='', addons=Fa
     geo = core.read_geometry(raw)
     if core.write_geometry(geo) != raw or not geo.solid(folder+'_A'):
         raise ValueError("Choose a supported PS2 visual template.")
-    # Reserve a dark blue-grey texel region for otherwise transparent glass.
-    skin = design.decode().resize((512, 320), Image.Resampling.LANCZOS)
-    image = skin.quantize(15, dither=Image.Dither.NONE)
-    # Leave room for showroom highlights on bright PC colors.
-    colors = np.asarray(image.getpalette()[:45], float).reshape(-1, 3)
+    # Reserve a glass band even if the source uses the entire UV square.
+    # Keeping it apart also avoids sampling paint on the small distance map.
+    skin = design.decode().resize((512, 304), Image.Resampling.LANCZOS)
+    reduced = skin.quantize(15, dither=Image.Dither.NONE)
+    palette = reduced.getpalette()[:45]
+    colors = np.asarray(palette+[0]*(45-len(palette)), float).reshape(-1, 3)
     colors *= 212 / colors.max(1, keepdims=True).clip(212)
-    palette = np.rint(colors).astype(int).ravel().tolist()
-    image.putpalette(palette+[30, 45, 58])
-    used = np.zeros((20, 32), bool)
-    for name, (xyz, normal, uv, faces) in body:
-        if 'TRANS' not in name:
-            low = np.floor(uv.min(0)*[32,20]).astype(int)
-            high = np.floor(uv.max(0)*[32,20]).astype(int)
-            used[max(0,low[1]):high[1]+1, max(0,low[0]):high[0]+1] = True
-    # If there is no spare tile use the source glass coordinates instead.
-    free = np.argwhere(~used)
-    if len(free):
-        y, x = free[0]*16
-        image.paste(15, (x,y,x+16,y+16))
+    image = Image.new('P', (512, 320), 15)
+    image.putpalette(np.rint(colors).astype(int).ravel().tolist()+[30, 45, 58])
+    image.paste(reduced)
     wheel_image = image_from_fsh(src.textures, 'wlhp' if design.name=='skinhp' else 'wl00')
     groups = []
     for name, (xyz, normal, uv, faces) in body:
-        if 'TRANS' in name and len(free):
-            uv = np.broadcast_to(((x+8)/512, (y+8)/320), uv.shape)
+        if 'TRANS' in name:
+            uv = np.broadcast_to((.5,312/320), uv.shape)
+        else:
+            uv = uv.astype(float)
+            uv[:,1] = (1+np.clip(uv[:,1],0,1)*301)/320
         data = np.column_stack((np.full_like(xyz, 16/31), uv, normal))
         groups.append((xyz+(0,0,fit.shift), data, faces))
     built, caches = {}, {}

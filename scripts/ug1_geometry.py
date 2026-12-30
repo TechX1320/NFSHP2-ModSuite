@@ -258,6 +258,20 @@ def _extract_package(source: Path, destination: Path) -> Path:
     if source.is_dir():
         return source
     suffix = source.suffix.lower()
+    from mod_archive import read_mod, seven_zip, MiB
+    if suffix == ".rar" or (suffix == ".7z" and seven_zip()):
+        # The legacy inspector expects files. Materialize only its inputs,
+        # using fixed filenames inside its private temporary directory.
+        limits = {"geometry.bin": 64*MiB, "textures.bin": 64*MiB,
+                  "vinyls.bin": 64*MiB, ".u1car": 16384}
+        data = read_mod(source, limits)
+        for member, value in data.items():
+            label = "car.u1car" if member.suffix == ".u1car" else member.name.upper()
+            target = destination / label
+            if target.exists():
+                raise ValueError("Choose a single-car archive for comparison.")
+            target.write_bytes(value)
+        return destination
     if suffix == ".zip":
         with zipfile.ZipFile(source) as archive:
             archive.extractall(destination)
@@ -274,7 +288,7 @@ def _extract_package(source: Path, destination: Path) -> Path:
         return destination
     if source.name.upper() == "GEOMETRY.BIN":
         return source.parent
-    raise ValueError("Select a UG1 .7z/.zip package, extracted folder, or GEOMETRY.BIN.")
+    raise ValueError("Select a UG1 ZIP, RAR or 7z package, extracted folder, or GEOMETRY.BIN.")
 
 
 def inspect_ug1_package(source: Path) -> UG1PackageSummary:

@@ -1,9 +1,9 @@
 """Read HP2 PC BIGF / SHPI paint data, remap supported designs to PS2 UVs."""
 from dataclasses import dataclass
-from pathlib import PurePosixPath
+from pathlib import Path
 import re
 import struct
-import zipfile
+from mod_archive import read_mod, MiB
 
 # Only templates measured against PS2 solid UVs are allowed to write.
 TARGETS = {'m5': (19, 'BMWM5', 8), 'xkr': (27, 'JAGUAR', 4)}
@@ -97,39 +97,30 @@ def _paints(ini):
 
 def catalog(path):
     """Read model and skin data in memory without installing the mod."""
-    out, files, size = [], {}, 0
-    with zipfile.ZipFile(path) as z:
-        for info in z.infolist():
-            p = PurePosixPath(info.filename.replace('\\', '/').lower())
-            if p.name not in ('skin.viv', 'vehicle.ini', 'car.viv', 'geomdata.ini'):
-                continue
-            size += info.file_size
-            if (p in files or size > 128 << 20 or
-                    info.file_size > (32 << 20 if p.name.endswith('.viv') else 1 << 20)):
-                raise ValueError("Duplicate or oversized PC mod files.")
-            files[p] = info
-        for p, info in files.items():
-            if p.name != 'skin.viv':
-                continue
-            ini = files.get(p.with_name('vehicle.ini'))
-            text = z.read(ini).decode('latin1') if ini else ''
-            paints = dict(_paints(text))
-            obj = files.get(p.with_name('car.viv'))
-            geom = files.get(p.with_name('geomdata.ini'))
-            model = None
-            if obj and geom:
-                from hp2_pc_model import source
-                model = source(z.read(obj), z.read(geom).decode('latin1'), text)
-            elif obj and p.parent.name not in TARGETS:
-                raise ValueError("Include geomdata.ini beside car.viv and skin.viv.")
-            for name, fsh in _files(z.read(info)):
-                color, title = paints.get(name, (None, ''))
-                if model:
-                    out.append(Design(p.parent.name, name, fsh, color, title, model))
-                if not model or p.parent.name in TARGETS:
-                    out.append(Design(p.parent.name, name, fsh, color, title))
+    out = []
+    files = read_mod(path, {'skin.viv': 32*MiB, 'vehicle.ini': MiB, 'car.viv': 32*MiB, 'geomdata.ini': MiB})
+    single = sum(p.name == 'skin.viv' for p in files) == 1
+    for p, data in files.items():
+        if p.name != 'skin.viv':
+            continue
+        text = files.get(p.with_name('vehicle.ini'), b'').decode('latin1')
+        paints = dict(_paints(text))
+        obj = files.get(p.with_name('car.viv'))
+        geom = files.get(p.with_name('geomdata.ini'), b'')
+        model = None
+        # Some paint packs include stock car.viv without a model manifest.
+        # Keep those calibrated paint transfers as the first option.
+        if obj is not None and (single or geom or p.parent.name not in TARGETS):
+            from hp2_pc_model import source
+            model = source(obj, geom.decode('latin1'), text, Path(path).stem)
+        for name, fsh in _files(data):
+            color, title = paints.get(name, (None, ''))
+            if model:
+                out.append(Design(p.parent.name, name, fsh, color, title, model))
+            if not model or p.parent.name in TARGETS:
+                out.append(Design(p.parent.name, name, fsh, color, title))
     if not out:
-        raise ValueError("Choose a PC ZIP containing skin.viv. Full models also need car.viv and geomdata.ini.")
+        raise ValueError("Choose a ZIP, RAR or 7z with skin.viv. Include car.viv in the same folder for a 3D model.")
     return sorted(out, key=lambda d: (d.car not in TARGETS, d.model is not None, d.car, d.name != ('skin02' if d.model else 'skincop'), d.name))
 
 

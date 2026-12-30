@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 import re
-import zipfile
+from mod_archive import EXTENSIONS, read_mod, MiB
 
 from ea_comp_lzc import build_lzc_bytes, decompress_lzc_bytes
 from m5_edition import _text
@@ -43,24 +43,20 @@ def read_package(path, *, with_config=False):
     def result(geo, tex, cfg=None):
         return (geo, tex, cfg) if with_config else (geo, tex)
     path = Path(path)
-    if path.suffix.lower() == ".zip":
-        with zipfile.ZipFile(path) as archive:
-            paths = [(PurePosixPath(z.filename.replace("\\", "/")), z) for z in archive.infolist()]
-            matches = [(n, z) for n, z in paths if n.name.upper() == "GEOMETRY.BIN"]
-            if len(matches) != 1:
-                raise ValueError("Choose a single-car ZIP containing one GEOMETRY.BIN.")
-            name, geom = matches[0]
-            tex = [z for n, z in paths if n.parent == name.parent and n.name.upper() == "TEXTURES.BIN"]
-            if len(tex) > 1 or any(z.file_size > 64 << 20 for z in [geom]+tex):
-                raise ValueError("Duplicate textures or source file above 64 MiB.")
-            cfg = None
-            if with_config:
-                configs = [z for n, z in paths if n.suffix.lower() == ".u1car"]
-                if len(configs) > 1 or any(z.file_size > config.MAX_FILE for z in configs):
-                    raise ValueError("Ambiguous or oversized .u1car. Select a single configuration file.")
-                if configs:
-                    cfg = config.decode(archive.read(configs[0]))
-            return result(archive.read(geom), archive.read(tex[0]) if tex else None, cfg)
+    if path.suffix.lower() in EXTENSIONS:
+        limits = {'geometry.bin': 64*MiB, 'textures.bin': 64*MiB}
+        if with_config:
+            limits['.u1car'] = config.MAX_FILE
+        files = read_mod(path, limits, budget=128*MiB+config.MAX_FILE)
+        matches = [p for p in files if p.name == 'geometry.bin']
+        if len(matches) != 1:
+            raise ValueError("Choose a single-car archive containing one GEOMETRY.BIN.")
+        geom = matches[0]
+        configs = [v for p,v in files.items() if p.suffix == '.u1car']
+        if len(configs) > 1:
+            raise ValueError("Ambiguous .u1car. Select a single configuration file.")
+        cfg = config.decode(configs[0]) if configs else None
+        return result(files[geom], files.get(geom.with_name('textures.bin')), cfg)
     cfg = None
     if path.suffix.lower() == ".u1car":
         cfg = config.load(path)
@@ -71,7 +67,7 @@ def read_package(path, *, with_config=False):
     if path.is_dir():
         path = path / "GEOMETRY.BIN"
     if path.name.upper() != "GEOMETRY.BIN":
-        raise ValueError("Select PC Underground 1 GEOMETRY.BIN or a car ZIP.")
+        raise ValueError("Select PC Underground 1 GEOMETRY.BIN or a ZIP, RAR or 7z car archive.")
     texture = next((f for f in path.parent.iterdir() if f.name.upper() == "TEXTURES.BIN"), None)
     if any(p and p.stat().st_size > 64 << 20 for p in (path, texture)):
         raise ValueError("Source files must be at most 64 MiB each.")
@@ -131,7 +127,8 @@ def compile_import(roster, base, key, path, color="Bayside blue", log=print, mak
         info = f".u1car • {cfg.wheelbase:.3f} m wheelbase • "+("U1 powertrain" if power else "HP2 tune")+" • "+info
     else:
         info = "HP2 template wheels and tune • "+info
-    result = finish(roster, base, folder, key, raw, info, preview, surface[0], make, log)
+    result = finish(roster, base, folder, key, raw, info, preview, surface[0], make, log,
+                    wheel_image=surface[1] if len(surface) > 1 else None)
     result.fit, result.powertrain = fit, power
     return result
 

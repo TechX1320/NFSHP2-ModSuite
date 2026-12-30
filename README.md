@@ -4,7 +4,7 @@
 
 NFS HP2 PS2 Mod Suite is a Windows desktop application for researching and modifying the NTSC-U PlayStation 2 release of **Need for Speed: Hot Pursuit 2** (`SLUS-20362`). It opens the original image read-only, caches files on demand, and builds a separate modified ISO.
 
-**Test branch · v0.14.0-beta.8**  |  [Direct ISO test checklist](docs/user-guide/DIRECT_ISO.md)
+**Test branch · v0.14.0-beta.9**  |  [Direct ISO test checklist](docs/user-guide/DIRECT_ISO.md)
 
 ## What it includes
 
@@ -14,8 +14,8 @@ NFS HP2 PS2 Mod Suite is a Windows desktop application for researching and modif
 - Built-in HP2 EA COMP/LZC decoding and encoding
 - GLOBALB car-data editing and traffic patch checks against the saved ISO
 - **Mods → NFS Edition wizard…** stages up to ten additional slots from the original 64 vehicles, including a preset for both missing BMW editions. Select paint and power per car.
-- **Mods → Add Underground 1 car…** imports a PC car ZIP or GEOMETRY.BIN into a new slot. Read matching .u1car wheel positions and optionally import gearing and engine data. Preview the compiled model, queue it and optionally add an HP twin. The template car stays intact.
-- **Mods → Add HP2 PC car or paint…** builds a new PS2 car from a compatible HP2 PC model ZIP, including the C7 Corvette Z06. Paint packs can also add M5 and Jaguar XKR variants using the PS2 body.
+- **Mods → Add Underground 1 car…** imports a PC car archive or GEOMETRY.BIN into a new slot. Read matching .u1car wheel positions and optionally import gearing and engine data. Preview the compiled model, queue it and optionally add an HP twin. The template car stays intact.
+- **Mods → Add HP2 PC car or paint…** builds a new PS2 car from a compatible HP2 PC archive. Tested inputs include the Corvette Z06, Chiron, 918 Spyder and Oxia. Paint packs can also add M5 and Jaguar XKR variants using the PS2 body.
 - **Tools → Check / back up game save…** makes verified test copies or checks the structure and sum of an exported settings.db.
 - Optional race tests for the debug HUD and Super easy AI. Both default to off.
 - Championship and Hot Pursuit event tools
@@ -55,19 +55,19 @@ The test launcher keeps settings, logs and file caches in `%LOCALAPPDATA%\NFSHP2
 
 Use the original NTSC-U ISO as your project. **Apply to workspace** saves the staged roster like Game Patches. Continue tuning in Car data and use **Save ISO** when ready. The first model import grows the archive. Subsequent tuning can quick-save if the same files still fit their sectors.
 
-Run **INSTALL_MODEL_TOOLS.bat** once for either PC visual importer. Underground 1 imports use the stock assembly and source wheels when present, reduce the mesh to fit the target and map a 16-color PS2 skin onto it. New models receive private texture names, template shadows where available and generated menu labels. The PS2 template supplies collision, handling, sound and damage behavior. Auto uses the wheel centers and tire sizes in a matching CFG1 v19 file and keeps the HP2 tune. The software preview cannot validate PS2 lighting, menu lookups or memory limits.
+Both importers accept **ZIP, RAR and 7z**. Run **INSTALL_MODEL_TOOLS.bat** once for NumPy and Pillow. On Windows, install 7-Zip for RAR and 7z if needed. The setup script offers that option. ZIP works independently. Underground 1 imports use the stock assembly and source wheels when present, reduce the mesh to fit the target and map a 16-color PS2 skin onto it. New models receive private texture names, template shadows where available and generated menu labels. The PS2 template supplies collision, handling, sound and damage behavior. Auto uses the wheel centers and tire sizes in a matching CFG1 v19 file and keeps the HP2 tune. The software preview cannot validate PS2 lighting, menu lookups or memory limits.
 
 **Rainbow colors after multiple imports in beta 6?** Open the same original image with TEST_DIRECT_ISO.bat. Choose **Mods → NFS Edition wizard → Apply to workspace**, then **Save ISO**. Leave the list unchanged for the first test. The wizard detects the oversized car texture index, raises the NTSC-U loader read limit only when needed and restores the original limit when the index fits again. [Check the saved image and test in PCSX2](docs/user-guide/DIRECT_ISO.md#repair-rainbow-cars-after-multiple-imports).
 
 **BMW or Jaguar patrol cars with neon wheels or lights?** Reopen your original project and choose **Mods → NFS Edition wizard → Apply to workspace → Save ISO**. Look for **Wheels + lights** next to older paint imports. This rebinds the wheel meshes and adds private lamp textures. You can keep the current slot and wrap.
 
-**Import a PC model** — Use **Mods → Add HP2 PC car or paint…**. Pick a ZIP with car.viv, skin.viv and geomdata.ini in the same folder, then select a **3D** entry. Choose **Build preview → Queue new car → Apply to workspace**. Save the ISO when ready. The [C7 test instructions](docs/user-guide/DIRECT_ISO.md#add-a-pc-hot-pursuit-2-model) list the supported PC layout and what to verify in PCSX2.
+**Import a PC model** — Use **Mods → Add HP2 PC car or paint…**. Pick an archive with car.viv and skin.viv in the same folder and select a **3D** entry. The importer can read the ordered part list in supported car.o files when geomdata.ini is missing or stale. Choose **Build preview → Queue new car → Apply to workspace**. Save the ISO when ready. The [C7 test instructions](docs/user-guide/DIRECT_ISO.md#add-a-pc-hot-pursuit-2-model) list the supported PC layout and what to verify in PCSX2.
 
-**Updating a beta 5–7 Skyline** — Open the same original ISO in the same test workspace and rebuild the ZIP using its existing ID and template. Choose **Queue visual update → Apply to workspace**, then **Save ISO As** for the first comparison. The slot and its tune stay intact. Saving the old import by itself will keep the old visuals.
+**Updating a Skyline or PC model from an older beta** — Open the same original ISO in the same test workspace and rebuild the preview using its existing ID and template. The HP2 PC tab suggests a new ID by default, so type the old one to refresh. Choose **Queue visual update → Apply to workspace**, then **Save ISO As** for the first comparison. The slot and its tune stay intact. Saving the old import by itself will keep the old visuals.
 
 **Use a spare memory card.** Expanded rosters request their own save folder. A different slot list can start a separate profile. The two BMWs were tested in game on beta 4. New model loading, other roster combinations and save persistence need PCSX2 testing. Follow the [car and save checklist](docs/user-guide/DIRECT_ISO.md#nfs-edition-wizard).
 
-Thanks to **ZloiKILLER** for the [Python 0.16 model tools](https://github.com/ZloiKILLER/nfshp2-moddingtool/tree/38f1674d8121812901ddfb447d515fc1b2bd54f6). The PC parser, U1 car field mapping, PS2 geometry and triangle-strip code in [scripts/u1bridge](scripts/u1bridge) adapt that work under its [MIT license](scripts/u1bridge/LICENSE). Thanks also to ZloiKILLER for pointing to texture limits and to **nfsu360** for NFS-CfgEd, the source of the supported .u1car format. The user-supplied Corvette Z06 PC ZIP, the Skyline test package by **Kol9n** and [Extra Cops and Colors](https://nfsmods.xyz/mod/4370) by **maty** are user-supplied test inputs. No mods or game assets are bundled.
+Thanks to **ZloiKILLER** for the [Python 0.16 model tools](https://github.com/ZloiKILLER/nfshp2-moddingtool/tree/38f1674d8121812901ddfb447d515fc1b2bd54f6). The Underground parser, U1 car field mapping, PS2 geometry and triangle-strip code in [scripts/u1bridge](scripts/u1bridge) adapt that work under its [MIT license](scripts/u1bridge/LICENSE). Thanks also to ZloiKILLER for pointing to texture limits and to **nfsu360** for NFS-CfgEd, the source of the supported .u1car format. The user-supplied Corvette Z06 PC ZIP, the Skyline test package by **Kol9n** and [Extra Cops and Colors](https://nfsmods.xyz/mod/4370) by **maty** are user-supplied test inputs. No mods or game assets are bundled.
 
 ## External tools
 

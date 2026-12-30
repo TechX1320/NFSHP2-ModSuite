@@ -195,6 +195,9 @@ def _mesh(groups, target, solid, cache, skin):
         for row in tri:
             faces.append((label, tuple((start+int(k), start+int(k), start+int(k) if valid[k] else None)
                                        for k in row)))
+    if skin.endswith('_TIRE'):
+        from .tires import map_tread
+        map_tread(mesh, faces)
     return mesh, faces
 
 
@@ -297,6 +300,13 @@ def build(pc, tex, template_name, raw, key, color, log=print, *, surface=None, c
         raise ValueError("This template cannot be round-tripped. Try the standard M5.")
     body = {k: g for k, g in levels.items() if "_WHEEL" not in k}
     wheels = [g for k, g in levels.items() if "_WHEEL" in k]
+    if (name == "SKYLINE" and "SKYLINE_KIT00_ROOF" in body and
+            "SKYLINE_KIT00_ROOF_A" == _nearest(body["SKYLINE_KIT00_ROOF"], "A").name.upper()):
+        # In the M2011 package the ROOF slot is seats and steering wheel.
+        # The outer roof belongs to the TRUNK part. Our glazing is opaque.
+        roof = _nearest(body["SKYLINE_KIT00_ROOF"], "A")
+        if {m.texture for m in roof.materials} == {core.bhash("SKYLINE_BADGING"), core.bhash("SKYLINE_INTERIOR")} and len(roof.pos) == 7723:
+            del body["SKYLINE_KIT00_ROOF"]
     if not body:
         raise ValueError("The car has no stock body.")
     log(f"{name} • {len(body)} body parts, {len(textures)} source maps")
@@ -374,14 +384,18 @@ def build(pc, tex, template_name, raw, key, color, log=print, *, surface=None, c
                     groups.append((pos, data, tris))
         built[solid.full_name] = (groups, max(12, solid.counts()[3]), caches.setdefault(tuple(sources), {}))
     label = f"{name} • {len(body)} parts • {len(textures)} source maps"
-    return emit(raw, template_name, key, built, label, log)
+    separate = bool(surface is not None and wheels and geo.solid(template_name+"_TIRE_FRONT_A"))
+    if separate:
+        surface.append(atlas.image)
+    return emit(raw, template_name, key, built, label, log, separate_tire=separate)
 
 
 def emit(raw, template_name, key, built, label, log, *, separate_tire=False):
     from car_materials import bind_parts
     counts = {}
     # Stay within the existing PS2 streaming budget. Retry smaller as needed.
-    for factor in (1., .91, .825, .79, .66, .62, .42, .28):
+    factor = 1.
+    for attempt in range(7):
         geo = core.read_geometry(raw)
         bind_skins(geo, template_name, key, mirrors=True)
         bind_parts(geo, template_name, key)
@@ -418,4 +432,7 @@ def emit(raw, template_name, key, built, label, log, *, separate_tire=False):
             preview = _preview(check, key)
             return out, (f"{label} • {len(counts)} meshes • "
                          f"{len(preview):,} close-up triangles • PS2 skin"), preview
+        # Measure actual PS2 packet use before retrying. Avoid recompiling
+        # every larger preset for a car that is well over budget.
+        factor *= min(.955, .955*len(raw)/len(out))
     raise ValueError("Could not fit this vehicle within the PS2 template budget. Try a larger template.")

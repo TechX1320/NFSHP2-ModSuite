@@ -111,3 +111,54 @@ def test_uv_seam_survives_mesh_reduction():
     p, attrs, tri = _collapse(pos, uv, faces, np.array([0,1,2,0,3,1]))
     assert len(tri) == 2
     assert attrs[(p==0).all(axis=1)].tolist() == [[0,0],[1,1]]
+
+
+def test_embedded_part_table_overrides_stale_ini():
+    from hp2_pc_model import _parts, _wheel
+    names = ('ALPHA_OPAQUE_RUBBER_WFLShape','ALPHA_OPAQUE_RUBBER_WRRShape')
+    data = bytearray(152)
+    labels = b'car\0'+b''.join(n.encode()+b'\0' for n in names)
+    data[:len(labels)] = labels
+    struct.pack_into('<II',data,96,4,5+len(names[0]))
+    struct.pack_into('<II',data,140,2,96)
+    for ini in ((),names[::-1]):
+        assert _parts(data,2,{144,96,100},ini) == names
+    with pytest.raises(ValueError,match='part list'):
+        _parts(data,2,{144,96},())
+    assert _wheel(names[0].upper())==('FRONT','LEFT')
+    assert _wheel(names[1].upper())==('REAR','RIGHT')
+    assert _wheel('RUBBER_WHEEL_REAR_LEFTSHAPE')==('REAR','LEFT')
+    assert _wheel('GEOM_STEERINGWHEELSHAPE') is None
+
+
+def test_normals_and_empty_placeholder():
+    np = pytest.importorskip('numpy')
+    data = _data()
+    struct.pack_into('<f',data,20,1.26)
+    _, normals, _, _ = _mesh(data,200,{272,312})
+    assert np.linalg.norm(normals[0])==pytest.approx(1)
+    data[:40]=bytes(40)
+    struct.pack_into('<I',data,276,1)
+    struct.pack_into('<I',data,316,4)
+    struct.pack_into('<4H',data,160,0,0,0,1)
+    assert len(_mesh(data,200,{272,312})[3])==0
+    struct.pack_into('<H',data,166,2)
+    with pytest.raises(ValueError,match='index'):
+        _mesh(data,200,{272,312})
+
+
+def test_tread_band_and_circular_seam():
+    np = pytest.importorskip('numpy')
+    pytest.importorskip('PIL')
+    from u1bridge.tires import map_tread, wheel_page
+    from PIL import Image
+    page=wheel_page(Image.new('RGB',(512,512),'red'))
+    assert page.size==(128,128) and page.mode=='P'
+    assert set(np.unique(np.asarray(page)[96:]))=={12,13,14,15}
+    mesh=SimpleNamespace(v=[(-1.,-.2,.1),(-1.,.2,.1),(-1.,.2,-.1),(0,0,0)],
+                         vt=[(.5,.1)]*4,vc=[None]*4)
+    faces=[('',[(i,i,i) for i in ids]) for ids in ((0,1,2),(1,2,3))]
+    map_tread(mesh,faces)
+    u,v=zip(*(mesh.vt[c[1]] for c in faces[0][1]))
+    assert max(u)-min(u)<.1 and max(v)<.25
+    assert all(mesh.vt[c[1]][1]>.25 for c in faces[1][1])

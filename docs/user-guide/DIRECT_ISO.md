@@ -1,10 +1,10 @@
-# Direct ISO testing • v0.14.0-beta.8
+# Direct ISO testing • v0.14.0-beta.9
 
 Use an untouched NTSC-U HP2 PS2 image (SLUS-20362). Test on a separate working copy. Keep a backup. This branch has been exercised with synthetic disc layouts and real asset pairs, and still needs retail-disc testing.
 
 ## First boot
 
-1. Download the feature branch ZIP, extract the tool and run **TEST_DIRECT_ISO.bat**. Use 64-bit Python 3.11+ with Tcl/Tk. The editor needs no external unpacker. The optional py7zr package is only needed for 7z import.
+1. Download the feature branch ZIP, extract the tool and run **TEST_DIRECT_ISO.bat**. Use 64-bit Python 3.11+ with Tcl/Tk. Editing ISOs and reading ZIP mods need no external unpacker. Use 7-Zip on Windows for RAR and 7z mods.
 2. Click **Open ISO** or drop the original image on the launcher. Check for the green **DIRECT ISO** badge. Ctrl+F focuses the file filter.
 3. Under **Car data**, double-click **GLOBALB.LZC**. Pick the standard BMW M5, record its original first gear ratio and increase it by about 5%. Use **Apply edits** then **Save / Sync BUN + LZC**. Wait for confirmation.
 4. Click **Review edits**. Expect GLOBALB.BUN and GLOBALB.LZC. This compares saved files against the source, including edits from prior sessions. It does not include unapplied values or external files.
@@ -55,10 +55,14 @@ Even with a verified output, an edit that outgrows its allocated sectors can req
 
 In the supported US executable the loader at 0x1AC608 reads the start of the pack into a temporary buffer and skips registration if the index extends past the read. The end is 108 + 164 × record count. The stock pack has 783 records. Adding two sets of eight records needs 131,144 bytes, 72 beyond the 128 KiB read. The new plan changes the limit at 0x1AC630 to 192 KiB for oversized tables. That shared loader can use up to 64 KiB more temporary memory. The tool checks the actual table against the staged executable before saving. This does not increase individual texture dimensions or the roster ceiling.
 
+## Open ZIP, RAR or 7z car mods
+
+Both PC importers read the selected car files in memory. On Windows, ZIP works with Python alone. For RAR or 7z install [7-Zip](https://www.7-zip.org/) in its usual location or put 7z.exe or 7zz.exe on PATH. **INSTALL_MODEL_TOOLS.bat** checks for it and offers an optional install via winget. Restart the suite after setup. On Linux the reader can also use system libarchive. Use an unencrypted, single-volume archive. The suite ignores installers and does not unpack archive paths onto the disk.
+
 ## Add a PC Underground 1 model
 
 1. Run **INSTALL_MODEL_TOOLS.bat** once before launching the suite. It installs NumPy and Pillow with the same Python launcher. No Underground installation is needed.
-2. Open **Mods → Add Underground 1 car…**. Choose a single-car ZIP containing GEOMETRY.BIN and optionally a sibling TEXTURES.BIN, or select GEOMETRY.BIN directly. Include a single matching .u1car in the ZIP or next to the BIN. You can also open the .u1car if the geometry is beside it or in its model subdirectory. **.u1car info** shows the wheel positions, tire size, gear count, final drive and engine speeds. The tool never runs an installer.
+2. Open **Mods → Add Underground 1 car…**. Choose a single-car archive containing GEOMETRY.BIN and optionally a sibling TEXTURES.BIN, or select GEOMETRY.BIN directly. Include a single matching .u1car in the archive or next to the BIN. You can also open the .u1car if the geometry is beside it or in its model subdirectory. **.u1car info** shows the wheel positions, tire size, gear count, final drive and engine speeds. The tool never runs an installer.
 3. For the test Skyline choose **SKYLINE**, **Nissan**, **BMWM5** (ID 19), **Bayside blue** and **Auto • U1 wheels**. Select **Build preview** and inspect front, side and rear. The preview decodes the converted PS2 triangles. In-game lighting and accessories may differ.
 4. Click **Queue new car**. Optional **Add HP twin** creates another slot with the same geometry and a separate +10% curve. If you already tuned the regular version, reopen the wizard and select the saved car before creating its twin.
 5. Apply and save as above. The first model build adds GEOMETRY.BIN and GEOMETRY.LZC under the new folder and extends ZDIR and ZZDATA. It streams from the source without unpacking the ISO. Later edits can quick-save when the file set and sector allocations stay the same. Check that the original M5 still works and the new model has its own geometry pair in the output.
@@ -67,11 +71,11 @@ In the supported US executable the loader at 0x1AC608 reads the start of the pac
 
 - **Auto • U1 wheels** reads four wheel centers, tire radii, widths and lateral offsets from an NFS-CfgEd CFG1 v19 file. It preserves the source body dimensions and shifts the body and wheels together to the template ground plane. The M2011 Skyline should show a 2.650 m wheelbase. Without a config it uses template wheels. Check the preview summary before queuing.
 - **U1 wheels + powertrain** is experimental and available for new cars only. It maps the gearbox, final drives, torque split, RPM limits, engine inertia and nine torque samples with boost included. The PS2 engine and suspension can behave differently. Check performance in a race.
-- **HP2 template only** fits the model to HP2 wheels. Use it with the ZIP or geometry if a config is unsupported or ambiguous. A visual update in this mode restores the template wheel fields.
+- **HP2 template only** fits the model to HP2 wheels. Use it with the archive or geometry if a config is unsupported or ambiguous. A visual update in this mode restores the template wheel fields.
 
-**Updating an existing beta 5–7 import** — Use the same original ISO path and launcher. Make sure the saved SKYLINE row is present, then build the preview with the same ID and template. Click **Queue visual update → Apply to workspace**. This preserves the row, HP twins, power settings and save-folder identity. A changed make updates menu artwork. A plain Save ISO does not recompile old cars. If the wizard shows only a new-car button, check the selected source and cache before proceeding.
+**Updating an existing beta 5–8 import** — Use the same original ISO path and launcher. Make sure the saved SKYLINE row is present, then build the preview with the same ID and template. Click **Queue visual update → Apply to workspace**. This preserves the row, HP twins, power settings and save-folder identity. A changed make updates menu artwork. A plain Save ISO does not recompile old cars. If the wizard shows only a new-car button, check the selected source and cache before proceeding.
 
-Beta 8 preserves separate texture coordinates at seams during simplification, gives open panel edges more weight and removes the flat overlay hiding the M2011 headlamp details. Rebuild the preview to get these changes.
+Beta 9 gives the M2011 Skyline a dedicated wheel texture, omits hidden cabin geometry behind opaque glass and wraps tread around the running surface. The importer preserves separate texture coordinates at seams during simplification, gives open panel edges more weight and removes the flat overlay hiding the M2011 headlamp details. Rebuild the preview to get these changes.
 
 The converter uses stock BASE and KIT00 parts, UVs, source normals where available and a source wheel if present. Its skin atlas reduces six source maps at most to a shared 16-color palette. A second smaller skin serves distant views. Mirrors on the tested M2011 Skyline use the two source glass panes. The template supplies collision, damage, suspension, brakes, engine sound and localized name references. Adjust performance independently in Car Data. Custom body kits are outside this build.
 
@@ -87,17 +91,31 @@ The wizard appends records to CARS/TEXTURES.BIN and menu labels to FRONTEND/FRON
 
 ## Add a PC Hot Pursuit 2 model
 
-1. Run **INSTALL_MODEL_TOOLS.bat** once. Choose **Mods → Add HP2 PC car or paint… → Choose HP2 PC mod ZIP…**. The supported ZIP contains **car.viv**, **geomdata.ini** and **skin.viv** together in the root or a nested folder. Include **vehicle.ini** for names and colors. Keep the files in the original ZIP.
+1. Choose **Mods → Add HP2 PC car or paint… → Choose HP2 PC mod archive…**. Keep **car.viv** and **skin.viv** together at the root or in the same subfolder. The importer reads the embedded car.o part order first. A matching geomdata.ini can help older models without that table. Include vehicle.ini for names and colors.
 2. For the Corvette Z06 select **3D • C7Z06 / skin02 Red**, make **Chevrolet**, template **19 BMWM5** and leave **Include PC add-on parts** off. Give every imported car a unique ID. Each 3D entry builds one car in the chosen paint. The add-on switch includes optional PC meshes such as a light bar where present. It does not enable police gameplay.
 3. Choose **Build preview**. Inspect the front, side and rear, especially the wheel arches. The C7 summary should show a **2.706 m** visual wheelbase based on all four wheel meshes. The preview decodes the compiled PS2 geometry and indexed textures.
 4. Select **Queue new car → Apply to workspace**. Stop PCSX2 and choose **Save ISO**. Adding geometry files changes the archive layout and can require a rebuild. The BMW remains in the game. The C7 has its own geometry and a starter-eligible slot.
 5. Cold boot on a spare card. Check the Corvette and original car in the menu. Check front wheel steering, wheel blur, the rear view, ground clearance and distant cars during a race. A lineup with hidden traffic, both BMW editions, Skyline, M5PCCOP and XKRPCCOP should go from **12/54** to **13/55** on a fresh profile. In that test, **Tools → Export files from ISO → Choose another ISO → Select roster files** should report 70 records and a car texture index of **136,064 / 196,608 bytes**.
 
+### Other tested HP2 PC inputs
+
+| Mod | New ID | Example skin | Measured visual wheelbase |
+|---|---|---|---|
+| Bugatti Chiron (ZIP or RAR) | PCCHIRON | skin02 | 2.706 m |
+| Peugeot Oxia | OXIA | skin00 | 2.890 m |
+| Porsche 918 Spyder | P918 | skin05 | 2.736 m |
+
+Use the **19 BMWM5** template for the first comparison. The numbers come from the meshes. They may differ from the specifications of the real cars. The importer accepts long wheel names and WFL/WFR/WRL/WRR, normalizes scaled normals, and recognizes empty placeholder records. A malformed real triangle still stops conversion.
+
+**Refresh an existing 3D import.** Reopen the original project. Select the archive and skin again. The importer suggests a new ID. Type the original ID and choose the original template, then **Build preview → Queue visual update → Apply to workspace → Save ISO**. Verify the slot count stays the same. This also updates any twin sharing the model. The existing tune stays in place. If you see **Queue new car**, check the project, ID and template before proceeding.
+
+**Tires.** The converter maps generated tread around the circumference, keeps the source rim map where available and uses an alloy swatch on unmapped spokes. These share the existing 16-color wheel texture. Turn the front wheels in the showroom to check the tread. The small palette, reduced mesh and opaque glass can still lose fine details.
+
 **Experimental format support.** This path reads the C7-style EAGL data layout with 40-byte vertices, triangle strips, four positioned wheels and DXT3 body and wheel maps. It reads data from car.o inside car.viv without loading code or installing the mod. Other layouts can fail validation. The converter reduces the body and wheels to fit the template, builds distance meshes and uses separate 16-color body and tire textures. The M5 template uses one wheel mesh for both axles. Body lamps on a converted model are painted details. The template supplies handling, collision, audio, shadow, damage and motion blur. Tune it separately in Car Data. Blank carousel icons are still possible.
 
 ## Add a PC paint variant
 
-Choose **Mods → Add HP2 PC car or paint…** and select a ZIP containing Cars/&lt;car&gt;/skin.viv and vehicle.ini. The test pack is [Extra Cops and Colors](https://nfsmods.xyz/mod/4370) by maty. Select **M5 / skincop**, **XKR / skincop**, a numbered skin or an HP color. Choose a unique ID, preview, queue, apply and save. Other uncalibrated paint-only cars are viewable but cannot be queued.
+Choose **Mods → Add HP2 PC car or paint…** and select an archive containing Cars/&lt;car&gt;/skin.viv and vehicle.ini. The test pack is [Extra Cops and Colors](https://nfsmods.xyz/mod/4370) by maty. Select **M5 / skincop**, **XKR / skincop**, a numbered skin or an HP color. Choose a unique ID, preview, queue, apply and save. Other uncalibrated paint-only cars are viewable but cannot be queued.
 
 Patrol variants transfer the door design and approximate the black and white paint on the PS2 road car. Opposite sides share a mirrored texture. Regular colors use the PC paint swatch or specular color and retain PS2 panel details. These variants keep the HP2 road car's tuning and menu paint metadata.
 
@@ -108,7 +126,7 @@ Patrol variants transfer the door design and approximate the black and white pai
 | Hidden traffic | 7/49 | 8/50 | 9/51 | 10/52 | 11/53 |
 | With 15 traffic unlocks | 22/64 | 23/65 | 24/66 | 25/67 | 26/68 |
 
-The numerator estimates starter eligibility. Hidden traffic, other game modes and existing rewards affect the on-screen counts. The 74-record ceiling is a test limit. Players have confirmed the BMW editions and the beta 5 Skyline slot in the menu. Beta 8 model and lamp changes, optional powertrain, races and save persistence still need emulator tests.
+The numerator estimates starter eligibility. Hidden traffic, other game modes and existing rewards affect the on-screen counts. The 74-record ceiling is a test limit. Players have confirmed the BMW editions and the beta 5 Skyline slot in the menu. Beta 9 tire, model and glass changes, optional powertrain, races and save persistence still need emulator tests.
 
 **Use a spare card with only test data.** Close PCSX2 and use **Tools → Check / back up game save… → Make verified copy…** to duplicate a file-based card to an unused filename. The tool compares the copy byte for byte by digest and never mounts it. For a folder card, duplicate the entire folder with the emulator closed. Keep the original disconnected during testing.
 

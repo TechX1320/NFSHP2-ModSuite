@@ -198,7 +198,7 @@ class EditionWizard(tk.Toplevel):
         self.paint_id = tk.StringVar(self)
         self.pc_make = tk.StringVar(self)
         self.addons = tk.BooleanVar(self, False)
-        ttk.Button(tab, text="Choose HP2 PC mod ZIP…", command=self.pick_paint).pack(fill="x", pady=4)
+        ttk.Button(tab, text="Choose HP2 PC mod archive…", command=self.pick_paint).pack(fill="x", pady=4)
         self.design = self.field(tab, "Model / paint", choices=[])
         self.design.bind("<<ComboboxSelected>>", self.paint_selected)
         self.field(tab, "New model ID", self.paint_id)
@@ -212,14 +212,14 @@ class EditionWizard(tk.Toplevel):
         self.paint_id.trace_add("write", self.invalidate_paint)
         self.pc_make.trace_add("write", self.invalidate_paint)
         self.paint_photo = tk.Label(tab, bg="#18272e", fg="#bce8df", image=self.blank, compound="center",
-                                    text="Choose a PC car or skin ZIP", width=400, height=181)
+                                    text="Choose a ZIP, RAR or 7z", width=400, height=181)
         self.paint_photo.pack(fill="x", pady=5)
         line = ttk.Frame(tab)
         line.pack(fill="x")
         ttk.Button(line, text="Build preview", command=self.preview_paint).pack(side="left")
         for name, angle in (("Front", 32), ("Side", 0), ("Rear", -34)):
             ttk.Button(line, text=name, width=6, command=lambda a=angle: self.pc_rotate(a)).pack(side="right")
-        self.note(tab, "3D imports use the PC mesh, wheel locations and selected skin. "
+        self.note(tab, "3D imports use the PC mesh, wheels and selected skin. To refresh an import, enter its existing ID and template. "
                        "The HP2 template supplies handling and sound. Paint-only packs use the PS2 "
                        "M5 or XKR body. Patrol designs add a road car without police AI.")
         self.paint_button = ttk.Button(tab, text="Queue new car  →", state="disabled", command=self.queue_paint)
@@ -234,7 +234,7 @@ class EditionWizard(tk.Toplevel):
     def pick_paint(self):
         from hp2_pc_paint import catalog
         path = filedialog.askopenfilename(parent=self, title="HP2 PC car or paint pack",
-                                          filetypes=[("PC mod ZIP", "*.zip")])
+                                          filetypes=[("PC mod archives", "*.zip *.rar *.7z")])
         if not path:
             return
         def done(designs):
@@ -277,7 +277,8 @@ class EditionWizard(tk.Toplevel):
         key = self.paint_id.get().strip().upper()
         d = self.designs[self.design.current()]
         base, make, extras = self.pc_template.current(), self.pc_make.get(), self.addons.get()
-        if (d.model or d.car in TARGETS) and key in self.ids():
+        refresh = bool(d.model and self.can_refresh(key, base))
+        if (d.model or d.car in TARGETS) and key in self.ids() and not refresh:
             self.warn("Choose a new ID to keep the existing car.")
             return
         self.invalidate_paint()
@@ -296,12 +297,18 @@ class EditionWizard(tk.Toplevel):
             self.paint_bundle, image = result
             self.pc_image(image)
             self.status.set(self.paint_bundle.summary if self.paint_bundle else "View only. No PS2 panel mapping yet.")
-            self.paint_button.configure(state="normal" if self.paint_bundle else "disabled")
+            self.paint_button.configure(state="normal" if self.paint_bundle else "disabled",
+                                        text="Queue visual update  →" if refresh else "Queue new car  →")
         self.run("Building PC preview", work, done)
 
     def queue_paint(self):
         b = self.paint_bundle
-        if b and self.append(Addition(b.base, b.key, b.skin, 0, False, b.key, make=b.make)):
+        if b and not self.busy and self.can_refresh(b.key, b.base):
+            self.imports[b.key] = b
+            self.refresh()
+            self.paint_button.configure(state="disabled")
+            self.status.set(f"{b.key} queued for a visual update. Its slot and tune will stay intact.")
+        elif b and self.append(Addition(b.base, b.key, b.skin, 0, False, b.key, make=b.make)):
             self.imports[b.key] = b
             self.paint_button.configure(state="disabled")
             self.status.set(f"{b.key} queued as a new road car.")
@@ -418,7 +425,7 @@ class EditionWizard(tk.Toplevel):
 
     def show_cfg(self):
         source = self.source.get() or filedialog.askopenfilename(
-            parent=self, title="Inspect U1 car data", filetypes=[("Car config or ZIP", "*.u1car *.zip")])
+            parent=self, title="Inspect U1 car data", filetypes=[("Car config or archive", "*.u1car *.zip *.rar *.7z")])
         if not source:
             return
         try:
@@ -431,7 +438,7 @@ class EditionWizard(tk.Toplevel):
 
     def pick(self):
         name = filedialog.askopenfilename(parent=self, title="Underground 1 PC car",
-                                           filetypes=[("Car ZIP, .u1car or GEOMETRY.BIN", "*.zip *.bin *.u1car")])
+                                           filetypes=[("Car archive, .u1car or GEOMETRY.BIN", "*.zip *.rar *.7z *.bin *.u1car")])
         if name:
             path = Path(name)
             key = path.parent.name if path.suffix.lower() == ".bin" else path.stem
@@ -448,7 +455,7 @@ class EditionWizard(tk.Toplevel):
             return
         key = self.model.get().strip().upper()
         if not self.source.get() or (key in self.ids() and not self.can_refresh(key, self.template.current())):
-            self.warn("Select a ZIP or GEOMETRY.BIN and a unique model ID.")
+            self.warn("Select an archive or GEOMETRY.BIN and a unique model ID.")
             return
         self.invalidate()
         args = self.roster, self.template.current(), key, self.source.get(), self.color.get()

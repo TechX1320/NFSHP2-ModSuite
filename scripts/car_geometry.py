@@ -1280,7 +1280,7 @@ class CarGeometryExplorerFrame(ttk.Frame if ttk else object):
         name = filedialog.askopenfilename(
             title="Select an NFS Underground 1 car package or GEOMETRY.BIN",
             filetypes=[
-                ("UG1 car packages", "*.7z *.zip"),
+                ("UG1 car packages", "*.7z *.rar *.zip"),
                 ("UG1 GEOMETRY.BIN", "GEOMETRY.BIN"),
                 ("All files", "*.*"),
             ],

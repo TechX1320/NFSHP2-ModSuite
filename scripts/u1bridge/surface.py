@@ -37,7 +37,8 @@ def wheel_texture(pack, base, key, image):
     if not template or template.compression_type != 4 or template.mip_tail_size:
         raise ValueError("Choose a template with an independent 4-bit tire, such as BMWM5.")
     size = template.width, template.height
-    mapped = image.resize(size, Image.Resampling.LANCZOS).quantize(16, dither=Image.Dither.NONE)
+    from .tires import wheel_page
+    mapped = wheel_page(image).resize(size, Image.Resampling.NEAREST)
     pixels = pack._encode_indexed_level(template, mapped.tobytes(), *size)
     rgb = np.asarray(mapped.getpalette()[:48], np.uint8).reshape(-1, 3)
     palette = b''.join(bytes(c)+bytes([127]) for c in rgb).ljust(64, b'\0')
