@@ -414,7 +414,7 @@ OPTION_INFO = {
     ),
     "unused_skins": (
         "Enable known unused skins",
-        "Enables the mapped Ferrari 360 Spider/Modena and Jaguar XKR skin entries. BMW cut editions are intentionally excluded.",
+        "Enables the mapped Ferrari 360 Spider/Modena and Jaguar XKR skin entries. Use the NFS Edition wizard under Mods for the M5 and Z8.",
     ),
     "nfs_edition_opponents": (
         "Allow NFS Edition opponents",

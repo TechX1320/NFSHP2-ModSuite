@@ -1,4 +1,4 @@
-# Direct ISO testing • v0.14.0-beta.3
+# Direct ISO testing • v0.14.0-beta.4
 
 Use an untouched NTSC-U HP2 PS2 image (SLUS-20362). Test on a separate working copy. Keep a backup. This branch has been exercised with synthetic disc layouts and real asset pairs, and still needs retail-disc testing.
 
@@ -27,7 +27,7 @@ The open ISO is always read-only. Reopen the same original image and use Ctrl+S 
 
 Ctrl+S explains when it cannot verify a working copy. Examples include the first save, a missing output, an older workspace, a missing or damaged verification record, or an output changed outside this project. The message appears before the file picker and goes into the log. Save As lets you pick a new target explicitly.
 
-Even with a verified output, an edit that outgrows its allocated sectors can require a full rebuild. The prompt identifies a growing file and the extra space needed. A previous resized image also needs a full copy to restore the original layout. You can cancel before writing. A new M5 experiment always uses its own separate image.
+Even with a verified output, an edit that outgrows its allocated sectors can require a full rebuild. The prompt identifies a growing file and the extra space needed. A previous resized image also needs a full copy to restore the original layout. You can cancel before writing. The NFS Edition wizard always creates a separate full image so an experimental executable cannot overwrite a working copy.
 
 ## Traffic unlock and quick save
 
@@ -37,26 +37,53 @@ Even with a verified output, an edit that outgrows its allocated sectors can req
 4. Close the dialog, stop PCSX2 and use **Ctrl+S**. No additional car sync is required. A later sync should also preserve the patch. Expect **Traffic 60/60** and **SLUS 8/8**. The check reads both GLOBALB copies and the executable from the output. A new output or resized archive may require a full copy.
 5. Use **Check saved ISO…** again to confirm the exact file. Cold boot it and check for traffic vehicles in the car selector. If traffic is missing, record the two counts, the game mode and whether the BMW tune persisted. Avoid restoring pre-patch backups when diagnosing this problem. Those snapshots may predate later tuning.
 
-## BMW M5 NFS Edition experiment
+## NFS Edition wizard
 
-1. Save your normal edits first. Choose **Mods → Build BMW M5 NFS Edition test ISO…** and give it a new name. The test includes the saved workspace changes. It keeps the normal cache, existing output and Ctrl+S target intact. Allow space for another ISO.
-2. This adds **BMWM5HP** as record 65 and one Imola Red paint entry. It shares the M5 model and uses 110% of your saved M5 power curve. A uniform +20% tune therefore yields +32% compared to stock. The export preserves all 64 existing records and their paints. It refuses unsupported layouts and repeat additions.
-3. The tested NTSC-U build loaded the game with 65 rows on disc and still showed 22/64 with traffic enabled. The new car has the HP marker and eligibility 0. The first 64 rows include 22 such entries, the whole table includes 23. This experiment does not expand the runtime selector.
-4. Use **Tools → Export files from ISO… → Choose another ISO…** to inspect the test output. Click **Select roster files** and read the counts without rebuilding. Keep experimental profiles on a separate memory card.
+**Use a separate PCSX2 memory card.** These experimental changes touch the executable. Selection, race loading, returning to the menu and profile persistence still need in-game testing. Keep existing saves and the original ISO separate.
 
-### Roster research
+1. Open the original 64-car NTSC-U source with **Open ISO**. Finish **Save / Sync BUN + LZC** if you edited a car. The wizard accepts a clean US executable or that exact executable with only the suite's traffic patch. A previous test image, a different region or another executable mod requires starting again from the original.
+2. Choose **Mods → NFS Edition wizard…**. Leave **BMW M5 HP** and **BMW Z8 HP** checked. Leave the two race experiments off. The preview reads the saved car table, including saved traffic changes.
+3. Click **Build test ISO…**. Give it a new filename such as `HP2-Editions-66.iso`. Allow space for a complete copy. The builder uses a temporary workspace and verifies the SLUS and both GLOBALB copies on disk. Your normal working ISO, cache and Ctrl+S destination stay intact.
+4. Under **Tools → Export files from ISO… → Choose another ISO…**, select that new image. Click **Select roster files**. Look for **66 selector slots**, **66 GLOBALB cars**, **BMWM5HP ID 64** and **BMWZ8HP ID 65**. Each BMW should report HP flag 1 and eligibility 0. No export is needed to read the report.
+5. Fully stop emulation. Boot that exact file with a fresh player and no old save state. In the same regular car selection mode used for the 64-car test, record the unlocked count. Look through the full carousel, including entries with blank icons. Check that both normal BMWs remain and the two extra entries have one paint each.
+6. Start a race with each new BMW, finish or quit, return to selection and switch to an original car. Save the test profile, restart and check selection again. If this fails, report the count, game mode, the first failing step, any PCSX2 error and whether traffic was enabled. Try a single edition at a time from the original source to isolate the failure.
 
-The following observations apply to the inspected NTSC-U executable with traffic patches. These are PS2 virtual addresses for reference.
+| Saved source | No new BMWs | One new BMW | Both new BMWs |
+|---|---:|---:|---:|
+| Clean starter flags / total | 7/64 | 8/65 | 9/66 |
+| With all 15 traffic unlocks | 22/64 | 23/65 | 24/66 |
 
-| Routine | Observed behavior |
+These counts are predictions from the inspected database. Profile rewards, eligibility edits or a different mode can change what the menu shows. If the tool reports 66 and the menu still shows 64, capture both screens.
+
+### What changes
+
+The standard roster has 23 road models and 21 matching HP entries. FRONTB contains logo and thumbnail names for both missing BMWs. Their actual vehicle rows need to be added to GLOBALB. The wizard preserves all 64 existing rows and their paints, appends the selected entries and uses existing models and paints. M5 HP uses Imola Red and Z8 HP uses Topaz Blue. The original Z8 retains its own unlock rules. Display text reuses localized base names. The appearance of the HP artwork is unverified.
+
+The power adjustment applies to each saved base curve, from 0 to 30% extra. A saved +20% M5 and the default +10% produce +32% compared with the original. Both additions have starter eligibility. Existing career rewards and the automatic AI opponent pool are outside this trial.
+
+**Mods → M5 data-only baseline (64-car menu)…** keeps the earlier comparison available. That image held 65 records but displayed 22/64 with traffic in the previous test. Use the wizard for the expanded selector.
+
+### Notes from the clean NTSC-U executable
+
+The original SLUS matches the six code checks in the roster report. Addresses below are PS2 virtual addresses. The wizard verifies the entire input and output executable against known hashes.
+
+| Area | Evidence and change under test |
 |---|---|
-| `0x187F98` | Registers the GLOBALB vehicle table and initializes 64 records with a 0x560 stride. |
-| `0x183C70` | Checks eligibility for 64 records during regular vehicle selection. |
-| `0x1944E8` | Walks 64 menu entries with a 0x18 stride when constructing the selection list. |
-| `0x24B2A0` and `0x24B348` | Count unlocked and total vehicles by group. Both traverse 64 rows. |
-| `0x187928` and `0x187D10` | The 64 entries occupy 0x600 bytes. Another field starts at that same offset. |
+| GLOBALB loading | `0x187F98` initializes 64 vehicle rows at 0x560 bytes each. The trial extends the loop and provides separate 148-byte performance curve records for the extra slots via `0x188DD8`. |
+| Player storage | The old 64 × 24-byte entries end at the next field at +0x600. The test packs the boolean into byte 14 after ten skin slots. 66 × 20 bytes uses 1320 of the available 1536 bytes. Construction, access, clear and cleanup use this layout. |
+| Selection | `0x183C70` checks eligibility and `0x1944E8` builds the selection list. The trial extends these loops and the thumbnail pass. `0x188D34` maps new localized name lookups to the base BMW IDs. |
+| Counters | `0x24B2A0` and `0x24B348` count unlocked and total cars. Both loops must agree with the selected capacity. |
 
-The image check compares fingerprints of these ranges. Changing the displayed total alone would leave the selection list unchanged. Extending the list in place risks overwriting the next field. A playable addition needs separate storage and testing of menu, race and profile behavior.
+The extra lookups and curve records use checked space between the two load segments. File length and the end of writable memory stay unchanged. These checks cannot prove that all game modes, the PS2 loader or saved profiles support the new IDs.
+
+### Optional race tests
+
+For a separate comparison uncheck both BMWs and choose **one** race option. Use the original 64-car source each time. Leave the other settings, car, course and difficulty identical.
+
+- **Debug HUD** tests the two checks at `0x1812C8` and `0x1812E4`. Look for CPU and graphics FPS and position readouts in a race.
+- **Super easy AI** tests the flag read at `0x193350`. Compare the opponents' pace and gap over the same race. The effect may depend on the mode.
+
+The executable also contains references to speed lines, car-to-car collisions and ghost data. These are leads for further investigation. A label alone does not confirm a working player option.
 
 ## What to check
 

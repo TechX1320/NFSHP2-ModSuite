@@ -1,6 +1,6 @@
 # User Documentation
 
-This section is the public manual for **NFS HP2 PS2 Mod Suite v0.14.0-beta.3**.
+This section is the public manual for **NFS HP2 PS2 Mod Suite v0.14.0-beta.4**.
 
 > The suite is beta software. Keep an untouched NTSC-U ISO, make one controlled change at a time, and review the Log tab before testing a generated ISO.
 

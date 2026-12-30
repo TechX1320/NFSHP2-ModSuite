@@ -184,6 +184,18 @@ class DirectWorkbench:
         except Exception as exc:
             messagebox.showerror("Could not compare files", str(exc))
 
+    def open_edition_wizard(self):
+        if self.saving_iso:
+            return
+        if not self.direct:
+            messagebox.showinfo("Direct ISO required", "Open the original NTSC-U ISO first.")
+            return
+        try:
+            from edition_wizard import EditionWizard
+            EditionWizard(self, self.direct)
+        except Exception as exc:
+            messagebox.showerror("Could not start the NFS Edition wizard", str(exc))
+
     def export_m5_trial(self):
         if not self.direct:
             messagebox.showinfo("Direct ISO required", "Use Open ISO with an original NTSC-U image first.")
@@ -206,14 +218,18 @@ class DirectWorkbench:
         if getattr(editor, "pair_saving", False) or getattr(editor, "dirty", False) or getattr(editor, "fields_dirty", False):
             messagebox.showwarning("Unsaved car edits", "Use Save / Sync BUN + LZC and wait for confirmation first.")
             return
+        from edition_slus import TrialOptions
+        plan = experiment if isinstance(experiment, TrialOptions) else None
         outputs = self.settings.setdefault("direct_outputs", {})
         quick_only = False
         reuse = False
         try:
             if experiment:
+                suggested = (f"HP2-Editions-{plan.count}.iso" if plan and plan.bases else
+                             "HP2-Race-Options.iso" if plan else "HP2-M5HP-test.iso")
                 name = filedialog.asksaveasfilename(
                     parent=self, title="New experimental image", initialdir=str(disc.source.parent),
-                    defaultextension=".iso", initialfile="HP2-M5HP-test.iso", filetypes=[("ISO", "*.iso")])
+                    defaultextension=".iso", initialfile=suggested, filetypes=[("ISO", "*.iso")])
                 if not name:
                     return
                 output = Path(name)
@@ -276,6 +292,14 @@ class DirectWorkbench:
                 self.hint.set("Save failed. Check the log before retrying.")
                 messagebox.showerror("Could not save ISO", error)
                 return
+            if plan:
+                self.stop_busy("Test ISO verified")
+                self.hint.set(f"{plan.count} records verified in {output.name} • Regular Save ISO target unchanged")
+                messagebox.showinfo("Test image verified",
+                                    f"{output}\n\nSLUS and {plan.count} GLOBALB records verified on disk. "
+                                    "Cold boot with a separate memory card. Test selection, race loading "
+                                    "and returning to the menu. In-game behavior still needs testing.")
+                return
             if experiment:
                 self.stop_busy("M5 test exported")
                 self.hint.set(f"65 records verified in {output.name} • Regular Save ISO target unchanged")
@@ -301,8 +325,8 @@ class DirectWorkbench:
         def work():
             try:
                 if experiment:
-                    from m5_edition import build_m5_trial
-                    result = build_m5_trial(disc, output, self.log)
+                    from m5_edition import build_edition_trial
+                    result = build_edition_trial(disc, output, plan, self.log)
                     self.post_ui(lambda: finish(result=result))
                     return
                 result = disc.build(output, log=self.log, overwrite=not reuse, quick_only=quick_only)

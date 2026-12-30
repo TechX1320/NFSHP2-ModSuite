@@ -4,7 +4,7 @@
 
 NFS HP2 PS2 Mod Suite is a Windows desktop application for researching and modifying the NTSC-U PlayStation 2 release of **Need for Speed: Hot Pursuit 2** (`SLUS-20362`). It opens the original image read-only, caches files on demand, and builds a separate modified ISO.
 
-**Test branch · v0.14.0-beta.3**  |  [Direct ISO test checklist](docs/user-guide/DIRECT_ISO.md)
+**Test branch · v0.14.0-beta.4**  |  [Direct ISO test checklist](docs/user-guide/DIRECT_ISO.md)
 
 ## What it includes
 
@@ -13,7 +13,8 @@ NFS HP2 PS2 Mod Suite is a Windows desktop application for researching and modif
 - Optional legacy extraction and workspace reuse
 - Built-in HP2 EA COMP/LZC decoding and encoding
 - GLOBALB car-data editing and traffic patch checks against the saved ISO
-- Experimental BMW M5 NFS Edition data export. The tested SLUS car selector stops at 64.
+- **Mods → NFS Edition wizard…** builds an experimental 65- or 66-car ISO with a BMW M5 HP, Z8 HP or both. The two additions complete the 23 standard road-car pairs in the database. Playability needs a cold-boot test.
+- Optional race tests for the debug HUD and Super easy AI. Both default to off.
 - Championship and Hot Pursuit event tools
 - Texture viewing/replacement and PS2 swizzle support
 - Car geometry and track research/export tools

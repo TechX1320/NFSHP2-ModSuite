@@ -10,7 +10,8 @@ import zipfile
 
 from direct_iso import ISOIndex, SLUS, _read, _reserved
 from ea_comp_lzc import decompress_lzc_bytes
-from m5_edition import _chunks, _tables, _text, _word, NAME, SLOT
+from m5_edition import _chunks, _tables, _text, _word, SLOT
+from edition_slus import trial_signature
 from traffic_unlocker import CLEAN_SLUS_SHA256, analyze_slus
 
 FRONT = {"FRONTB.BUN", "FRONTB.LZC"}
@@ -88,13 +89,18 @@ def check_limits(exe: bytes):
 def roster_summary(image):
     """Report the observed flags separately from the game's unknown runtime capacity."""
     details = []
+    plan = None
     if image.slus:
         exe = image.original(SLUS)
         digest = hashlib.sha256(exe).hexdigest()
         details.append("SLUS matches clean NTSC-U" if digest == CLEAN_SLUS_SHA256
                        else "SLUS differs from clean NTSC-U")
         details.append(f"Traffic executable patch {analyze_slus(exe)['status'].lower()}")
-        details.append(check_limits(exe))
+        plan = trial_signature(exe)
+        if plan:
+            details.append(f"ModSuite test • {plan.count} selector slots • HUD {plan.debug_hud} • Easy AI {plan.easy_ai}")
+        else:
+            details.append(check_limits(exe))
     else:
         details.append("SLUS_203.62 missing")
     pair = {}
@@ -112,11 +118,14 @@ def roster_summary(image):
     _, cars, _ = _tables(_chunks(bun))
     flags = [_word(row, 0x53c) == 0 for row in cars]
     details.append(f"{len(cars)} GLOBALB cars, {sum(flags)} with eligibility 0")
-    if len(cars) > SLOT:
+    ids = tuple(_text(c, 0).decode("ascii", "replace") for c in cars[SLOT:])
+    if plan and (len(cars) != plan.count or ids != plan.ids):
+        details.append("WARNING • executable and roster disagree")
+    if len(cars) > SLOT and not plan:
         details.append(f"{sum(flags[:SLOT])} in first {SLOT}")
     for row in cars:
-        if _text(row, 0) == NAME:
-            details.append(f"BMWM5HP ID {_word(row, 0x534)}, HP flag {row[0xe4]}, eligibility {_word(row, 0x53c)}")
+        if _text(row, 0) in (b"BMWM5HP", b"BMWZ8HP"):
+            details.append(f"{_text(row, 0).decode()} ID {_word(row, 0x534)}, HP flag {row[0xe4]}, eligibility {_word(row, 0x53c)}")
     image.check_source()
     return "  •  ".join(details)
 

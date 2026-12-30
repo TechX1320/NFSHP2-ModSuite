@@ -3825,7 +3825,8 @@ class WorkbenchApp(DirectWorkbench, tk.Tk):
             for idx in (1, 2, 3):
                 mods_menu.entryconfigure(idx, state="disabled")
         mods_menu.add_separator()
-        mods_menu.add_command(label="Build BMW M5 NFS Edition test ISO…", command=self.export_m5_trial)
+        mods_menu.add_command(label="NFS Edition wizard…", command=self.open_edition_wizard)
+        mods_menu.add_command(label="M5 data-only baseline (64-car menu)…", command=self.export_m5_trial)
         menubar.add_cascade(label="Mods", menu=mods_menu)
 
         patches_menu = tk.Menu(menubar, tearoff=False)
