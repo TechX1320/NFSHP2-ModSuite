@@ -243,10 +243,12 @@ def _preview(geometry, key):
             for st in body.strips for tri in st.triangles()]
 
 
-def build(pc, tex, template_name, raw, key, color, log=print, *, surface=None):
+def build(pc, tex, template_name, raw, key, color, log=print, *, surface=None, cfg=None, fit=None):
     if pc[:4] != b"\0@\x13\x80":
         raise ValueError("Expected an Underground 1 PC GEOMETRY.BIN.")
     name, levels = _stock(donor.read_solids(pc))
+    if cfg and cfg.model != name:
+        raise ValueError(f"The .u1car names {cfg.model} but the model is {name}. Choose the matching files.")
     textures = {}
     if tex:
         wanted = {m.texture for group in levels.values() for p in group.values() for m in p.materials}
@@ -272,6 +274,15 @@ def build(pc, tex, template_name, raw, key, color, log=print, *, surface=None):
     lo, hi = _bounds(np.concatenate([_nearest(v, "A").pos for v in body.values()]))
     if np.any(hi-lo < .1):
         raise ValueError("Invalid source body bounds.")
+    if fit:
+        if not wheels:
+            raise ValueError("No stock wheel to fit. Choose HP2 template only.")
+        if any(not lo[0] < w.x < hi[0] or abs(w.y) > max(abs(lo[1]), abs(hi[1]))+.1 for w in fit.wheels):
+            raise ValueError("Configured wheels fall outside the model.")
+        # Keep the source body's dimensions. Translate body and wheels
+        # together to the PS2 template's ground plane, without stretching.
+        a = lo + (0, 0, fit.shift)
+        b = hi + (0, 0, fit.shift)
     built, counts, caches = {}, {}, {}
     mirror_names = [template_name+"_SIDE_MIRROR_"+side for side in ("LEFT", "RIGHT")]
     can_fit_mirrors = all(n in {s.full_name for s in geo.solids()} for n in mirror_names)
@@ -287,7 +298,12 @@ def build(pc, tex, template_name, raw, key, color, log=print, *, surface=None):
             sources.append(part.name)
             pos = part.pos.astype(float)
             if wheel:
-                u, v = _bounds(_original(solid))
+                if fit:
+                    w = fit.wheels[2 if "REAR" in suffix else 0]
+                    v = np.array((w.radius, w.width/2, w.radius))
+                    u = -v
+                else:
+                    u, v = _bounds(_original(solid))
                 sources.append((tuple(u), tuple(v)))
                 mi, ma = _bounds(pos)
                 scale = (v-u)/np.maximum(ma-mi, 1e-5)

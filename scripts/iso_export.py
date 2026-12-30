@@ -107,6 +107,15 @@ def roster_summary(image):
             details.append(check_limits(exe))
     else:
         details.append("SLUS_203.62 missing")
+    from car_art import CARS, index_end
+    from edition_slus import SUPPORTED, texture_read_limit
+    if CARS in image.files and image.slus and (plan or digest in SUPPORTED):
+        try:
+            used, limit = index_end(image.original(CARS)), texture_read_limit(plan)
+            state = "fits" if used <= limit else "OVER LIMIT — reapply the roster"
+            details.append(f"Car texture index {used:,} / {limit:,} bytes ({state})")
+        except ValueError as exc:
+            details.append(str(exc))
     pair = {}
     for name in image.files:
         base = PurePosixPath(name).name

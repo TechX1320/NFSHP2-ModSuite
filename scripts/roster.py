@@ -13,7 +13,7 @@ from direct_iso import SLUS, _atomic
 from hp2_profiles import roster_code
 from ea_comp_lzc import build_lzc_bytes, decompress_lzc_bytes
 from edition_slus import (MAX_ADDITIONS, RosterPlan, TrialOptions, patch_executable,
-                          trial_signature, unstage_executable)
+                          texture_read_limit, trial_signature, unstage_executable)
 from m5_edition import (CAR, PAINT, STRIDE, SLOT, _chunks, _tables, _text, _word,
                         _pair_paths, menu_estimate)
 from zzdata_index import nfs_filename_hash, normalize_archive_path
@@ -110,7 +110,9 @@ def verify_workspace(disc, changes):
         raise ValueError("The saved selector and GLOBALB slot counts disagree.")
     if plan.bases and roster_code(rows, plan.bases) != plan.save_code:
         raise ValueError("The saved roster lacks its matching isolated save folder. Reapply the wizard.")
-    from car_art import verify
+    from car_art import CARS, check_limit, verify
+    if CARS in changes:
+        check_limit(changes[CARS], plan)
     verify(disc, changes, rows)
     if SLUS in changes or files:
         _check_assets(rows, files, disc)
@@ -190,6 +192,10 @@ class Roster:
             if name in disc.files:
                 path = disc.path(name)
                 self.previous[path] = path.read_bytes() if path.is_file() else None
+        from car_art import CARS, index_end
+        bank = self.previous.get(disc.path(CARS)) if CARS in disc.files else None
+        self.texture_bytes = index_end(bank) if self.previous[art] and bank else 0
+        self.repair_textures = self.texture_bytes > texture_read_limit(self.plan)
         self.stock = [_text(row, 0).decode("ascii") for row in self.rows[:SLOT]]
         self.paints = [c for c in self.colors if _word(c, 0) < SLOT]
         if [_word(c, 0) for c in self.colors[len(self.paints):]] != list(range(SLOT, SLOT+n)):
@@ -217,9 +223,19 @@ class Roster:
             model = _text(row, 32).decode("ascii")
             update = imports.get(model)
             if update:
+                if update.powertrain:
+                    raise ValueError("A visual refresh must preserve existing tunes.")
                 if (update.key != model or update.base != spec.base or row[0x544] != update.skin
                         or not all(p in self.assets for p in names_for(model))):
                     raise ValueError("Refresh needs the same imported model, template and skin.")
+                if update.fit:
+                    update.fit.apply(row)
+                else:
+                    # Geometry was fit back to the template. Restore only the
+                    # wheel fields that the U1 mode can have changed.
+                    for start in range(288, 416, 32):
+                        for a, b in ((start, start+20), (start+24, start+28)):
+                            row[a:b] = self.rows[spec.base][a:b]
                 row[0xc0:0xe0] = update.make.encode("ascii").ljust(32, b"\0")
             for i, name in enumerate(names_for(model)):
                 if name in self.assets:
@@ -237,6 +253,14 @@ class Roster:
             struct.pack_into("<III", row, 0x538, 0, 0, 3)
             row[0x544:0x554] = bytes([spec.skin]) + bytes(15)
             struct.pack_into("<I", row, 0x554, 1)  # one-based selection in a one-paint list
+            bundle = imports.get(spec.model)
+            if bundle:
+                if bundle.fit:
+                    bundle.fit.apply(row)
+                if bundle.powertrain:
+                    if len(bundle.powertrain) != 116:
+                        raise ValueError("Invalid U1 engine and gearbox record.")
+                    row[624:740] = bundle.powertrain
             if type(spec.boost) is not int or not 0 <= spec.boost <= 100:
                 raise ValueError("Use a whole power increase from 0 to 100%.")
             # Scale the first nine samples. Preserve the last three as in the retail Corvette HP pair.
@@ -292,19 +316,30 @@ class Roster:
             lzc = self.disc.original(self.packed)
         if decompress_lzc_bytes(lzc) != bun:
             raise ValueError("GLOBALB compression failed verification.")
+        from car_art import CARS, check_limit, index_end, stage
+        artwork = stage(self, rows, imports or {})
+        bank = artwork.get(self.disc.path(CARS)) if CARS in self.disc.files else None
+        used = index_end(bank) if bank is not None else 0
+        if specs and used > texture_read_limit(plan):
+            plan = replace(plan, large_textures=True)
+        if bank is not None:
+            check_limit(bank, plan)
         # Keep the exact, already play-tested BMW runtime when applicable.
-        if (plan.bases in ((19,), (20,), (19, 20)) and
+        if (not plan.large_textures and plan.bases in ((19,), (20,), (19, 20)) and
                 tuple(s.key for s in specs) == TrialOptions(plan.bases).ids):
             plan = TrialOptions(plan.bases, 0, hud, easy)
         plan = replace(plan, save_code=roster_code(rows, plan.bases))
         slus = patch_executable(self.exe, plan)
         if specs or hud or easy:
             check = trial_signature(slus)
-            if not check or (check.bases, check.debug_hud, check.easy_ai, check.save_code) != (plan.bases, hud, easy, plan.save_code):
+            if (not check or texture_read_limit(check) != texture_read_limit(plan) or
+                    (check.bases, check.debug_hud, check.easy_ai, check.save_code) !=
+                    (plan.bases, hud, easy, plan.save_code)):
                 raise ValueError("Expanded selector verification failed.")
         changes = {self.disc.path(self.raw): bun, self.disc.path(self.packed): lzc,
                    self.disc.path(SLUS): slus, self.path: _encode_assets(assets)}
-        from car_art import stage
-        changes.update(stage(self, rows, imports or {}))
+        changes.update(artwork)
         _commit(self.disc, {p: (self.previous[p], value) for p, value in changes.items()})
+        self.texture_status = (f"Car texture index {used:,} / {texture_read_limit(plan):,} bytes"
+                               if used and specs else "")
         return len(rows), menu_estimate(rows)

@@ -1,4 +1,4 @@
-# Direct ISO testing • v0.14.0-beta.6
+# Direct ISO testing • v0.14.0-beta.7
 
 Use an untouched NTSC-U HP2 PS2 image (SLUS-20362). Test on a separate working copy. Keep a backup. This branch has been exercised with synthetic disc layouts and real asset pairs, and still needs retail-disc testing.
 
@@ -46,17 +46,32 @@ Even with a verified output, an edit that outgrows its allocated sectors can req
 5. Stop PCSX2 and press **Ctrl+S**. This updates the normal verified working copy. Use **Ctrl+Shift+S** for a different destination. A new destination, shifted archive or changed model layout can require a full copy.
 6. Under **Tools → Export files from ISO… → Choose another ISO…** select the saved output. **Select roster files** reports the slot count, IDs, eligibility and save folder. The source ISO remains unchanged.
 
+## Repair rainbow cars after multiple imports
+
+1. Close PCSX2. Launch **TEST_DIRECT_ISO.bat** and reopen the same original image used to make your beta 6 project. Check that **Mods → NFS Edition wizard** still lists your additions. An empty list usually means a different source path or workspace.
+2. If the wizard reports that the texture index exceeds the read limit, leave the list as it is and click **Apply to workspace**. No model reimport or paint conversion is needed. **Save ISO** can update the previous verified working copy if its layout is unchanged. Save As creates a separate comparison copy.
+3. Check the output under **Tools → Export files from ISO → Choose another ISO → Select roster files**. With 807 texture records expect **132,456 / 196,608 bytes (fits)**. A smaller index can still show the original 131,072-byte limit. No export is necessary.
+4. Cold boot the saved copy on a spare PCSX2 card. Check a stock car first, then the original donors, patrol variants and Skyline. Start a race and return to the menu. Test wheel changes separately. The empty carousel tile in some imports is a separate menu issue.
+
+In the supported US executable the loader at 0x1AC608 reads the start of the pack into a temporary buffer and skips registration if the index extends past the read. The end is 108 + 164 × record count. The stock pack has 783 records. Adding two sets of eight records needs 131,144 bytes, 72 beyond the 128 KiB read. The new plan changes the limit at 0x1AC630 to 192 KiB for oversized tables. That shared loader can use up to 64 KiB more temporary memory. The tool checks the actual table against the staged executable before saving. This does not increase individual texture dimensions or the roster ceiling.
+
 ## Add a PC Underground 1 model
 
 1. Run **INSTALL_MODEL_TOOLS.bat** once before launching the suite. It installs NumPy and Pillow with the same Python launcher. No Underground installation is needed.
-2. Open **Mods → Add Underground 1 car…**. Choose a single-car ZIP containing GEOMETRY.BIN and optionally a sibling TEXTURES.BIN, or select GEOMETRY.BIN directly. The loader ignores installer programs and .u1car configuration files.
-3. For the test Skyline choose **SKYLINE**, **Nissan**, **BMWM5** (ID 19) and **Bayside blue**. Select **Build preview** and inspect front, side and rear. The preview decodes the converted PS2 triangles. In-game lighting and accessories may differ.
+2. Open **Mods → Add Underground 1 car…**. Choose a single-car ZIP containing GEOMETRY.BIN and optionally a sibling TEXTURES.BIN, or select GEOMETRY.BIN directly. Include a single matching .u1car in the ZIP or next to the BIN. You can also open the .u1car if the geometry is beside it or in its model subdirectory. **.u1car info** shows the wheel positions, tire size, gear count, final drive and engine speeds. The tool never runs an installer.
+3. For the test Skyline choose **SKYLINE**, **Nissan**, **BMWM5** (ID 19), **Bayside blue** and **Auto • U1 wheels**. Select **Build preview** and inspect front, side and rear. The preview decodes the converted PS2 triangles. In-game lighting and accessories may differ.
 4. Click **Queue new car**. Optional **Add HP twin** creates another slot with the same geometry and a separate +10% curve. If you already tuned the regular version, reopen the wizard and select the saved car before creating its twin.
 5. Apply and save as above. The first model build adds GEOMETRY.BIN and GEOMETRY.LZC under the new folder and extends ZDIR and ZZDATA. It streams from the source without unpacking the ISO. Later edits can quick-save when the file set and sector allocations stay the same. Check that the original M5 still works and the new model has its own geometry pair in the output.
 
-**Updating an existing beta 5 import** — Use the same original ISO path and launcher. Make sure the saved SKYLINE row is present, then build the preview with the same ID and template. Click **Queue visual update → Apply to workspace**. This preserves the row, HP twins, power settings and save-folder identity. A changed make updates menu artwork. A plain Save ISO does not recompile old cars. If the wizard shows only a new-car button, check the selected source and cache before proceeding.
+### Car data
 
-The converter uses stock BASE and KIT00 parts, UVs, source normals where available and a source wheel if present. Its skin atlas reduces six source maps at most to a shared 16-color palette. A second smaller skin serves distant views. Mirrors on the tested M2011 Skyline use the two source glass panes. The template supplies collision, damage, tune, engine sound and localized name references. Adjust performance independently in Car Data. Custom body kits and .u1car performance settings are outside this build.
+- **Auto • U1 wheels** reads four wheel centers, tire radii, widths and lateral offsets from an NFS-CfgEd CFG1 v19 file. It preserves the source body dimensions and shifts the body and wheels together to the template ground plane. The M2011 Skyline should show a 2.650 m wheelbase. Without a config it uses template wheels. Check the preview summary before queuing.
+- **U1 wheels + powertrain** is experimental and available for new cars only. It maps the gearbox, final drives, torque split, RPM limits, engine inertia and nine torque samples with boost included. The PS2 engine and suspension can behave differently. Check performance in a race.
+- **HP2 template only** fits the model to HP2 wheels. Use it with the ZIP or geometry if a config is unsupported or ambiguous. A visual update in this mode restores the template wheel fields.
+
+**Updating an existing beta 5 or 6 import** — Use the same original ISO path and launcher. Make sure the saved SKYLINE row is present, then build the preview with the same ID and template. Click **Queue visual update → Apply to workspace**. This preserves the row, HP twins, power settings and save-folder identity. A changed make updates menu artwork. A plain Save ISO does not recompile old cars. If the wizard shows only a new-car button, check the selected source and cache before proceeding.
+
+The converter uses stock BASE and KIT00 parts, UVs, source normals where available and a source wheel if present. Its skin atlas reduces six source maps at most to a shared 16-color palette. A second smaller skin serves distant views. Mirrors on the tested M2011 Skyline use the two source glass panes. The template supplies collision, damage, suspension, brakes, engine sound and localized name references. Adjust performance independently in Car Data. Custom body kits are outside this build.
 
 The wizard appends records to CARS/TEXTURES.BIN and menu labels to FRONTEND/FRONTB.BUN and its compressed partner. Recompression can take time. These files and the model pair are staged together. Leave the workspace metadata in place so the wizard can remove its own artwork later. Choosing a different template or slot ID means creating a new entry.
 
@@ -75,7 +90,7 @@ The wizard appends records to CARS/TEXTURES.BIN and menu labels to FRONTEND/FRON
 | Hidden traffic | 7/49 | 8/50 | 9/51 | 10/52 | 11/53 |
 | With 15 traffic unlocks | 22/64 | 23/65 | 24/66 | 25/67 | 26/68 |
 
-The numerator estimates starter eligibility. Hidden traffic, other game modes and existing rewards affect the on-screen counts. The 74-record ceiling is a test limit. Players have confirmed the BMW editions and the beta 5 Skyline slot in the menu. Beta 6 artwork, races and save persistence still need emulator tests.
+The numerator estimates starter eligibility. Hidden traffic, other game modes and existing rewards affect the on-screen counts. The 74-record ceiling is a test limit. Players have confirmed the BMW editions and the beta 5 Skyline slot in the menu. Beta 7 texture loading, wheel placement, optional powertrain, races and save persistence still need emulator tests.
 
 **Use a spare card with only test data.** Close PCSX2 and use **Tools → Check / back up game save… → Make verified copy…** to duplicate a file-based card to an unused filename. The tool compares the copy byte for byte by digest and never mounts it. For a folder card, duplicate the entire folder with the emulator closed. Keep the original disconnected during testing.
 

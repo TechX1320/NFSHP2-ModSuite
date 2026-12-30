@@ -32,6 +32,18 @@ MENU_STRIDE = 20
 MENU_BOUNDARY = 0x600
 FLAG = 14
 
+# The streaming loader at 0x1AC608 reads min(file size, limit) and skips
+# registration at 0x1AC6B8 when the index end exceeds that temporary read.
+# Allocation, read and bounds check all use s1. Keep the original instruction
+# for packs that fit and change only its immediate on recognized US builds.
+TEXTURE_READ = 0x1AC630
+READ_128K = 0x3C110002
+READ_192K = 0x3C110003
+
+
+def texture_read_limit(plan):
+    return 0x30000 if getattr(plan, 'large_textures', False) else 0x20000
+
 
 @dataclass(frozen=True)
 class TrialOptions:
@@ -132,8 +144,11 @@ class RosterPlan:
     debug_hud: bool = False
     easy_ai: bool = False
     save_code: str = ""
+    large_textures: bool = False
 
     def __post_init__(self):
+        if self.large_textures and not self.bases:
+            raise ValueError("Extended texture reads require an expanded roster.")
         if len(self.bases) > MAX_ADDITIONS or any(type(n) is not int or n not in range(64)
                                                  for n in self.bases):
             raise ValueError("Select up to ten additions from the original roster.")
@@ -180,6 +195,8 @@ def _write_plan(exe, options):
         replace(0x187A2C, 0x8C430014, 0x90430000 | FLAG)  # read flag
         replace(0x188DD8, 0x24030094, 0x08000000 | (LOOKUP >> 2))
         replace(0x188D34, 0x0C061FA0, 0x0C000000 | (LANG >> 2))
+        if extended and options.large_textures:
+            replace(TEXTURE_READ, READ_128K, READ_192K)
         if extended:
             data[MAP-BIAS:MAP-BIAS+len(options.bases)] = bytes(options.bases)
         names = _mapped_names() if extended else _language_lookup(options.bases)
@@ -213,6 +230,8 @@ def _retail_image(exe, plan):
     """Undo only this suite's known sites, then authenticate and reproduce."""
     data = bytearray(exe)
     if plan.bases:
+        if isinstance(plan, RosterPlan) and plan.large_textures:
+            struct.pack_into("<I", data, TEXTURE_READ-BIAS, READ_128K)
         if plan.save_code:
             data[CODE_AT:CODE_AT+10] = STOCK.encode("ascii")
         HEADER.pack_into(data, 52, *OLD_RX)
@@ -265,7 +284,8 @@ def trial_signature(exe):
             if not 65 <= count <= 64 + MAX_ADDITIONS:
                 return None
             try:
-                plan = RosterPlan(tuple(exe[MAP-BIAS:MAP-BIAS+count-64]), hud, ai, save_code)
+                enlarged = struct.unpack_from("<I", exe, TEXTURE_READ-BIAS)[0] == READ_192K
+                plan = RosterPlan(tuple(exe[MAP-BIAS:MAP-BIAS+count-64]), hud, ai, save_code, enlarged)
                 _retail_image(exe, plan)
                 return plan
             except ValueError:

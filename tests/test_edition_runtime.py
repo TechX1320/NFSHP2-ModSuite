@@ -1,6 +1,7 @@
 """Coverage for 64, 65 and 66 slots. No disc or PS2 software bundled."""
 import os
 import struct
+from dataclasses import replace
 from hashlib import sha256
 
 import pytest
@@ -273,6 +274,15 @@ def _exercise_wizard(tmp_path, monkeypatch):
         app.update()
         dlg = next(w for w in app.winfo_children() if isinstance(w, edition_wizard.EditionWizard))
         assert dlg.tabs.index("current") == 1
+        assert dlg.data_mode.current() == 0
+        dlg.close()
+        FakeRoster.repair_textures = True
+        FakeRoster.texture_bytes = 132456
+        app.open_edition_wizard()
+        app.update()
+        dlg = next(w for w in app.winfo_children() if isinstance(w, edition_wizard.EditionWizard))
+        assert dlg.apply_button.instate(["!disabled"]) and "132,456" in dlg.status.get()
+        FakeRoster.repair_textures = False
         dlg.close()
         app.open_edition_wizard(import_model="paint")
         app.update()
@@ -316,6 +326,13 @@ def test_custom_plans_with_private_fixture():
     for n in range(1, 11):
         plan = ee.RosterPlan(tuple(i*7 for i in range(n)), n % 2 == 0, n % 3 == 0)
         changed = ee.patch_executable(clean, plan)
+        extended = replace(plan, large_textures=True)
+        fixed = ee.patch_executable(clean, extended)
+        at = ee.TEXTURE_READ - ee.BIAS
+        assert changed[at] == 2 and fixed[at] == 3
+        assert fixed == changed[:at] + bytes([3]) + changed[at+1:]
+        assert ee.unstage_executable(fixed) == (clean, extended)
+        assert ee.trial_signature(fixed[:at]+bytes([4])+fixed[at+1:]) is None
         assert ee.unstage_executable(changed) == (clean, plan)
         bad = bytearray(changed)
         bad[ee.LOOKUP-ee.BIAS] ^= 1

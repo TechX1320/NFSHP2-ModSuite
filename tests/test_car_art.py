@@ -99,3 +99,65 @@ def test_pc_bigf_fsh_decode_and_bounds(tmp_path):
     assert design.decode().size == (256,256)
     with pytest.raises(ValueError,match='dimensions'):
         replace(design,fsh=design.fsh[:-1]).decode()
+
+
+def test_streaming_table_boundaries():
+    from edition_slus import RosterPlan
+    small = RosterPlan((19,))
+    large = replace(small, large_textures=True)
+    header, picture = _sample()
+
+    def pack(n):
+        return art._pack(header, picture.record*n, bytes(256))
+
+    assert art.index_end(pack(783)) == 128520
+    assert art.index_end(pack(791)) == 129832
+    art.check_limit(pack(798), small)
+    with pytest.raises(ValueError, match='131,144.*131,072'):
+        art.check_limit(pack(799), small)
+    for n in (799, 807, 863, 1198):
+        art.check_limit(pack(n), large)
+    with pytest.raises(ValueError, match='196,608'):
+        art.check_limit(pack(1199), large)
+    for invalid in (header[:10], header[:109], pack(0), bytes(160)):
+        with pytest.raises(ValueError):
+            art.index_end(invalid)
+
+
+def test_reapply_oversized_beta6_workspace_and_remove(tmp_path, monkeypatch):
+    from direct_iso import SLUS
+    menu, p = _sample()
+    records = b''.join(p.named(f'STOCK{i}').record for i in range(783))
+    bank = art._pack(menu, records, p.image+p.palette+bytes(64))
+    disc = make_disc(tmp_path, monkeypatch, extra=[
+        (art.CARS, bank), (art.FRONT, menu), (art.PACKED, build_lzc_bytes(menu))])
+    specs, bundles = [], {}
+    for key in ('TEST', 'OTHER'):
+        raw = key.encode()
+        skins = {key+s: p.named(key+s) for s in ('_SKIN1', '_SKIN6', '_SKIN1B', '_SKIN6B',
+                                                   '_TIRE', '_WHEEL_BLUR', '_SHADOWFE', '_SHADOWIG')}
+        bundles[key] = Compiled(19, key, raw, build_lzc_bytes(raw), 'ok', [],
+                                art={art.CARS: skins, art.FRONT: {'CARLOGO_'+key: p.named('CARLOGO_'+key)}}, skin=6)
+        specs.append(Addition(19, key, 6, 0, False, key))
+    Roster(disc).apply(specs, imports=bundles)
+    good = disc.changes()
+    disc._validate(good)
+    assert Roster(disc).plan.large_textures
+    # Simulate the older test executable with no read extension.
+    path = disc.path(SLUS)
+    legacy = bytearray(good[SLUS])
+    legacy[26] = 0
+    path.write_bytes(legacy)
+    with pytest.raises(ValueError, match='131,144'):
+        disc._validate(disc.changes())
+    old = Roster(disc)
+    assert old.repair_textures
+    old.apply(old.current)
+    assert disc.changes() == good
+    repaired = Roster(disc)
+    assert not repaired.repair_textures
+    assert repaired.plan.save_code == old.plan.save_code
+    repaired.apply(repaired.current[:1])
+    assert not Roster(disc).plan.large_textures
+    Roster(disc).apply([])
+    assert not disc.changes()

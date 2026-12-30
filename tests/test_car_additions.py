@@ -73,9 +73,11 @@ def make_disc(tmp_path, monkeypatch, many=False, extra=()):
     # Fake only the authenticated runtime for a synthetic disc. The real
     # runtime has separate instruction and opt-in clean-image tests.
     def signature(exe):
-        return RosterPlan(tuple(exe[1:1+exe[0]]), save_code=exe[16:26].decode()) if exe[0] else None
+        return (RosterPlan(tuple(exe[1:1+exe[0]]), save_code=exe[16:26].decode(),
+                           large_textures=bool(exe[26])) if exe[0] else None)
     def patch(exe, plan):
-        return (bytes([len(plan.bases), *plan.bases]).ljust(16, b"\0")+plan.save_code.encode()).ljust(len(exe), b"\0")
+        return (bytes([len(plan.bases), *plan.bases]).ljust(16, b"\0")+plan.save_code.encode()
+                +bytes([getattr(plan, "large_textures", False)])).ljust(len(exe), b"\0")
     monkeypatch.setattr(roster, "unstage_executable", lambda exe: (bytes(len(exe)), signature(exe) or RosterPlan(())))
     monkeypatch.setattr(roster, "patch_executable", patch)
     monkeypatch.setattr(roster, "trial_signature", signature)

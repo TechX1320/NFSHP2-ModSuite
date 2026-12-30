@@ -19,7 +19,7 @@ def render(raw, record, azimuth=32, width=560, height=268, pictures=None):
             for triangle in packet.triangles():
                 # A flat contact quad belongs on the wheel's ground plane.
                 # The preview already draws a separate floor shadow.
-                if s.full_name.endswith("_TIRE_FRONT_A") and entry.flags == 0:
+                if s.full_name.endswith(("_TIRE_FRONT_A", "_TIRE_REAR_A")) and entry.flags == 0:
                     continue
                 shading.append([packet.verts[k].normal or (0, 0, 0) for k in triangle])
                 materials.append(texture)
@@ -36,13 +36,14 @@ def render(raw, record, azimuth=32, width=560, height=268, pictures=None):
     tire = names.get(base+"_TIRE_FRONT_A")
     if tire:
         for i in range(4):
-            position = struct.unpack_from("<3f", record, 288+32*i)
-            new_end = add(tire)
+            x, y, z = struct.unpack_from("<3f", record, 288+32*i)
+            position = (x, y+struct.unpack_from("<f", record, 312+32*i)[0], z)
+            new_end = add(names.get(base+"_TIRE_REAR_A", tire) if i >= 2 else tire)
             wheel = np.asarray(points[end:new_end])
             if position[1] > 0:
-                wheel[:, :, 1] *= -1
+                wheel[:, :, :2] *= -1
                 for i_tri in range(end, new_end):
-                    shading[i_tri] = [(x, -y, z) for x, y, z in shading[i_tri]]
+                    shading[i_tri] = [(-x, -y, z) for x, y, z in shading[i_tri]]
             points[end:new_end] = (wheel+position).tolist()
             end = new_end
     a = math.radians(azimuth)

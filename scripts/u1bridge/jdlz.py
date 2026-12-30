@@ -8,8 +8,15 @@ def decompress(blob):
     size, packed = struct.unpack_from("<II", blob, 8)
     if not 0 < size <= 32 << 20 or not 16 <= packed <= len(blob):
         raise ValueError("Invalid texture size.")
+    data, _ = tokens(blob, 16, size, packed)
+    return data
+
+
+def tokens(blob, p, size, packed):
+    """Decode a bounded JDLZ token stream, returning the first unused byte."""
+    if not 0 <= p < packed <= len(blob) or not 0 < size <= 32 << 20:
+        raise ValueError("Invalid JDLZ payload bounds.")
     output = bytearray()
-    p = 16
     flags = matches = 1
     try:
         while len(output) < size:
@@ -30,7 +37,7 @@ def decompress(blob):
                     count = (a & 31) + 3
                 matches >>= 1
                 if distance > len(output) or len(output) + count > size:
-                    raise ValueError("Invalid texture back-reference.")
+                    raise ValueError("Invalid JDLZ back-reference.")
                 block = output[-distance:]
                 output.extend((block * ((count+distance-1)//distance))[:count])
             else:
@@ -38,7 +45,7 @@ def decompress(blob):
                 p += 1
             flags >>= 1
     except IndexError as exc:
-        raise ValueError("Truncated texture stream.") from exc
+        raise ValueError("Truncated JDLZ stream.") from exc
     if p > packed:
-        raise ValueError("Truncated texture payload.")
-    return bytes(output)
+        raise ValueError("Truncated JDLZ payload.")
+    return bytes(output), p

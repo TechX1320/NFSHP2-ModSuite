@@ -78,6 +78,8 @@ class U1CarSummary:
     payload_size: int
     payload_decoded: bool
     status: str
+    wheels: tuple = ()
+    performance: Optional[dict] = None
 
 
 @dataclass(frozen=True)
@@ -224,33 +226,28 @@ def parse_ug1_textures(path: Path) -> UG1TextureSummary:
 
 
 def parse_u1car(path: Path, display_path: Optional[str] = None) -> U1CarSummary:
-    """Inspect an NFS-CfgEd .u1car container without claiming to decode it.
-
-    Known community files begin with CFG1, a little-endian format version and
-    a fixed producer field. The remaining payload is encoded by NFS-CfgEd.
-    Keeping this distinction explicit prevents guessed wheel/performance values
-    from entering a conversion project.
-    """
-    data = path.read_bytes()
+    """Inspect CFG1, retaining header information on unsupported variants."""
+    from u1bridge import config
+    with path.open("rb") as f:
+        data = f.read(config.MAX_FILE+1)
     if len(data) < 8 or data[:4] != U1CAR_MAGIC:
         raise ValueError(f"Unsupported .u1car header in {path.name}; expected CFG1.")
     version = struct.unpack_from("<I", data, 4)[0]
     producer = _cstr(data[8:40]) or None
     payload_offset = min(U1CAR_HEADER_SIZE, len(data))
-    return U1CarSummary(
-        path=display_path or path.name,
-        file_size=len(data),
-        magic="CFG1",
-        format_version=version,
-        producer=producer,
-        payload_offset=payload_offset,
-        payload_size=max(0, len(data) - payload_offset),
-        payload_decoded=False,
-        status=(
-            "Recognized NFS-CfgEd container; encoded payload retained for future "
-            "decoder research. No wheel or performance values were guessed."
-        ),
-    )
+    wheels, performance = (), None
+    try:
+        cfg = config.decode(data)
+        wheels = tuple(asdict(w) for w in cfg.wheels)
+        status = f"{cfg.car} • {cfg.wheelbase:.3f} m wheelbase • four U1 wheel records"
+        cfg.powertrain()
+        performance = cfg.specs()
+    except ValueError as exc:
+        status = str(exc)
+    size = path.stat().st_size
+    return U1CarSummary(display_path or path.name, size, "CFG1", version, producer,
+                        payload_offset, size-payload_offset, bool(wheels), status, wheels, performance)
+
 
 def _find_case_insensitive(root: Path, name: str) -> Optional[Path]:
     upper = name.upper()
@@ -384,6 +381,11 @@ def build_comparison_report(package: UG1PackageSummary, hp2_models: Iterable[obj
 
 def build_normalized_car_project_manifest(package: UG1PackageSummary, report: dict, target_name: str) -> dict:
     """Create the non-destructive project contract used by future wizard stages."""
+    def provenance(field):
+        c = package.config
+        value = getattr(c,field,None) or None
+        return {"value":value, "source":c.path if value else None,
+                "status":"decoded" if value else ("not_decoded" if c else "not_found")}
     mapping = report["candidate_mapping"]
     source_mesh = mapping.get("recommended_first_source")
     target_mesh = mapping.get("recommended_first_target")
@@ -406,8 +408,8 @@ def build_normalized_car_project_manifest(package: UG1PackageSummary, report: di
         },
         "provenance": {
             "body_mesh": {"value": source_mesh, "source": package.geometry.path},
-            "wheel_positions": {"value": None, "source": None, "status": "not_decoded" if package.config else "not_found"},
-            "performance": {"value": None, "source": None, "status": "not_decoded" if package.config else "not_found"},
+            "wheel_positions": provenance("wheels"),
+            "performance": provenance("performance"),
         },
         "component_mapping": [
             {

@@ -6,7 +6,8 @@ import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from car_addition import PAINTS, compile_import
+from car_addition import PAINTS, compile_import, read_package
+from u1bridge import config
 from edition_slus import MAX_ADDITIONS
 from hp2_profiles import folder, read_code
 from direct_iso import SLUS
@@ -30,6 +31,10 @@ class EditionWizard(tk.Toplevel):
         self.easy = tk.BooleanVar(self, r.plan.easy_ai)
         self.summary = tk.StringVar(self)
         self.status = tk.StringVar(self, "New slots start unlocked. Use a separate memory card for testing.")
+        self.repair_textures = getattr(r, 'repair_textures', False)
+        if self.repair_textures:
+            self.status.set(f"Car texture index {r.texture_bytes:,} bytes exceeds the read limit. "
+                            "Click Apply to workspace, then Save ISO to repair the loader.")
         top = tk.Frame(self, bg="#103139", padx=18, pady=10)
         top.pack(fill="x")
         tk.Label(top, text="Add cars", bg="#103139", fg="white",
@@ -145,13 +150,14 @@ class EditionWizard(tk.Toplevel):
                       "may lack menu art or have special behavior.")
 
     def setup_import(self, pc):
-        self.heading(pc, "1    Import a visual model")
+        self.heading(pc, "1    Import a car")
         self.source = tk.StringVar(self)
         self.model = tk.StringVar(self)
         self.make = tk.StringVar(self)
         line = ttk.Frame(pc)
         line.pack(fill="x", pady=3)
-        ttk.Button(line, text="Choose ZIP or BIN…", command=self.pick).pack(side="left")
+        ttk.Button(line, text="Choose car…", command=self.pick).pack(side="left")
+        ttk.Button(line, text=".u1car info", command=self.show_cfg).pack(side="left", padx=3)
         ttk.Entry(line, textvariable=self.source, state="readonly", width=24).pack(side="right", fill="x", expand=True)
         self.field(pc, "New model ID", self.model)
         self.field(pc, "Make", self.make)
@@ -159,6 +165,9 @@ class EditionWizard(tk.Toplevel):
         self.template.current(19)
         self.color = self.field(pc, "Body color", choices=list(PAINTS))
         self.color.current(0)
+        self.data_mode = self.field(pc, "Car data", choices=config.MODES)
+        self.data_mode.current(0)
+        self.data_mode.bind("<<ComboboxSelected>>", self.invalidate)
         self.make.trace_add("write", self.invalidate)
         self.model.trace_add("write", self.invalidate)
         self.template.bind("<<ComboboxSelected>>", self.invalidate)
@@ -173,8 +182,8 @@ class EditionWizard(tk.Toplevel):
         ttk.Button(line, text="Build preview", command=self.compile).pack(side="left")
         for name, angle in (("Front", 32), ("Side", 0), ("Rear", -34)):
             ttk.Button(line, text=name, width=6, command=lambda a=angle: self.rotate(a)).pack(side="right")
-        self.note(pc, "New PS2 skin, shadows and menu art. Use a saved import’s ID and template to refresh "
-                      "its visuals and keep the current tune. The preview approximates game lighting.")
+        self.note(pc, "Auto uses matching .u1car wheels and keeps HP2 tuning. Powertrain is for new cars. "
+                      "Refresh with the same ID and template to keep your tune. Lighting is approximate.")
         self.add_button = ttk.Button(pc, text="Queue new car  →", state="disabled", command=self.add_import)
         self.add_button.pack(fill="x", pady=(4, 0))
 
@@ -284,7 +293,7 @@ class EditionWizard(tk.Toplevel):
         n = len(self.queue)
         self.summary.set(f"{n} / {MAX_ADDITIONS} extra   •   {64+n} records   •   "
                          f"Est. new profile {self.roster.starters+n}/{self.roster.visible+n}")
-        changed = (bool(self.imports) or self.queue != self.roster.current or self.hud.get() != self.roster.plan.debug_hud
+        changed = (self.repair_textures or bool(self.imports) or self.queue != self.roster.current or self.hud.get() != self.roster.plan.debug_hud
                    or self.easy.get() != self.roster.plan.easy_ai)
         legacy = self.roster.plan.bases and not self.roster.plan.save_code
         self.apply_button.configure(state="normal" if changed or legacy else "disabled")
@@ -363,15 +372,28 @@ class EditionWizard(tk.Toplevel):
         self.photo.configure(image=self.blank, text="Preview the converted PS2 mesh")
         self.add_button.configure(state="disabled")
 
+    def show_cfg(self):
+        source = self.source.get() or filedialog.askopenfilename(
+            parent=self, title="Inspect U1 car data", filetypes=[("Car config or ZIP", "*.u1car *.zip")])
+        if not source:
+            return
+        try:
+            cfg = config.load(source) if Path(source).suffix.lower()=='.u1car' else read_package(
+                source, with_config=True)[2]
+            messagebox.showinfo("Underground 1 car data", cfg.describe() if cfg else
+                                "No .u1car found. Auto will use the HP2 template.", parent=self)
+        except Exception as exc:
+            self.warn(str(exc))
+
     def pick(self):
         name = filedialog.askopenfilename(parent=self, title="Underground 1 PC car",
-                                           filetypes=[("Car ZIP or GEOMETRY.BIN", "*.zip *.bin")])
+                                           filetypes=[("Car ZIP, .u1car or GEOMETRY.BIN", "*.zip *.bin *.u1car")])
         if name:
             path = Path(name)
-            key = path.stem if path.suffix.lower() == ".zip" else path.parent.name
+            key = path.parent.name if path.suffix.lower() == ".bin" else path.stem
             self.source.set(name)
             self.model.set(re.sub("[^A-Z0-9]", "", key.upper().split("_")[0])[:12])
-            self.make.set("Nissan" if self.model.get() == "SKYLINE" else "")
+            self.make.set("")
 
     def can_refresh(self, key, base):
         return (any(s.key == key and s.keep is not None and s.base == base for s in self.queue)
@@ -386,12 +408,14 @@ class EditionWizard(tk.Toplevel):
             return
         self.invalidate()
         args = self.roster, self.template.current(), key, self.source.get(), self.color.get()
-        make = self.make.get()
+        make, mode = self.make.get(), self.data_mode.current()
         def work(log):
-            bundle = compile_import(*args, log=log, make=make)
+            bundle = compile_import(*args, log=log, make=make, mode=mode)
             return bundle, self.render(bundle, 32)
         def done(result):
-            self.bundle, image = result
+            bundle, image = result
+            self.make.set(bundle.make)
+            self.bundle = bundle
             self.show(image)
             self.status.set(self.bundle.summary)
             refresh = self.can_refresh(self.bundle.key, self.bundle.base)
@@ -400,7 +424,7 @@ class EditionWizard(tk.Toplevel):
 
     def render(self, bundle, angle):
         from u1bridge.preview import render
-        return render(bundle.raw, self.roster.rows[bundle.base], angle, 400, 181, bundle.pictures)
+        return render(bundle.raw, bundle.preview_row(self.roster.rows[bundle.base]), angle, 400, 181, bundle.pictures)
 
     def show(self, image):
         from PIL import ImageTk
@@ -480,10 +504,13 @@ class EditionWizard(tk.Toplevel):
             path = self.disc.path(SLUS)
             exe = path.read_bytes() if path.is_file() else self.disc.original(SLUS)
             save = folder(read_code(exe))
+            textures = getattr(self.roster, "texture_status", "")
+            if textures:
+                textures += "\n"
             self.owner._after_traffic_write()
             self.destroy()
             messagebox.showinfo("Applied to workspace",
-                                f"{count} records • estimated new profile {unlocked}/{total}.\nCard folder  {save}\n\n"
+                                f"{count} records • estimated new profile {unlocked}/{total}.\n{textures}Card folder  {save}\n\n"
                                 "Use Car Data to adjust the new tunes. Stop PCSX2, then press Save ISO "
                                 "when ready. Cold boot the saved copy with a separate memory card.", parent=self.owner)
         def apply(log):

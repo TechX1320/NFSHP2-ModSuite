@@ -9,7 +9,7 @@ import json
 import struct
 
 from ea_comp_lzc import build_lzc_bytes, decompress_lzc_bytes
-from hp2_tpk import (HP2_MAIN_MAGIC, HP2_DATA_MAGIC, HP2_RECORD_SIZE,
+from hp2_tpk import (HP2_MAIN_MAGIC, HP2_INFO_MAGIC, HP2_INDEX_MAGIC, HP2_DATA_MAGIC, HP2_RECORD_SIZE,
                      HP2TexturePack, pack_4bit_indices, swizzle_clut8)
 from m5_edition import _chunks, _text
 from u1bridge.core import bhash
@@ -17,6 +17,28 @@ from u1bridge.core import bhash
 CARS = "CARS/TEXTURES.BIN"
 FRONT = "FRONTEND/FRONTB.BUN"
 PACKED = "FRONTEND/FRONTB.LZC"
+
+
+def index_end(data):
+    """Last byte (exclusive) required by HP2's streaming index reader."""
+    if len(data) < 108:
+        raise ValueError("Truncated car texture header.")
+    main, length, info, header = struct.unpack_from("<4I", data)
+    tag, size = struct.unpack_from("<II", data, 100)
+    if (main != HP2_MAIN_MAGIC or info != HP2_INFO_MAGIC or header != 84 or
+            tag != HP2_INDEX_MAGIC or not size or size % HP2_RECORD_SIZE or
+            116+size > length+8 or length+8 > len(data)):
+        raise ValueError("Unexpected car texture table. Reopen the original NTSC-U workspace.")
+    return 108+size
+
+
+def check_limit(data, plan):
+    from edition_slus import texture_read_limit
+    needed, limit = index_end(data), texture_read_limit(plan)
+    if needed > limit:
+        raise ValueError(f"Car texture index needs {needed:,} bytes but this executable reads {limit:,}. "
+                         "Open Mods → NFS Edition wizard and Apply to workspace before saving. "
+                         "If the table still exceeds the limit, remove an imported model.")
 
 
 @dataclass(frozen=True)
@@ -235,6 +257,8 @@ def verify(disc, changes, rows):
         return
     manifest = json.loads(marker.read_bytes())
     for path in (CARS, FRONT):
+        if path == FRONT and not manifest[FRONT]:
+            continue  # A matching retail logo needed no new frontend records.
         if path not in changes:
             raise ValueError(f"Missing staged {path}. Reapply the car wizard.")
         entries = _locate(changes[path])[2].entries
