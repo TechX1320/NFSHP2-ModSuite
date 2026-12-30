@@ -487,7 +487,7 @@ class EditionWizard(tk.Toplevel):
                                 "Use Car Data to adjust the new tunes. Stop PCSX2, then press Save ISO "
                                 "when ready. Cold boot the saved copy with a separate memory card.", parent=self.owner)
         def apply(log):
-            if args[3] or self.roster.assets:
+            if args[3]:
                 log("Checking models and packing menu art. This can take a minute…")
             return self.roster.apply(*args)
         self.run("Applying roster", apply, done)

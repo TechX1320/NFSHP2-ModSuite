@@ -266,13 +266,24 @@ def _exercise_wizard(tmp_path, monkeypatch):
         while dlg.winfo_exists() and time.monotonic() < end:
             app.update()
             time.sleep(.01)
-        assert not errors and len(received) == 2 and received[-1] == "refreshed"
+        assert not errors and len(received) == 2 and received[-1] == "refreshed", (errors, received)
         assert [s.key for s in received[0][0]] == ["BMWM5HP", "BMWZ8HP", "CAR33HP"]
         assert received[0][0][-1].boost == 25
         app.open_edition_wizard(import_model=True)
         app.update()
         dlg = next(w for w in app.winfo_children() if isinstance(w, edition_wizard.EditionWizard))
         assert dlg.tabs.index("current") == 1
+        dlg.close()
+        app.open_edition_wizard(import_model="paint")
+        app.update()
+        dlg = next(w for w in app.winfo_children() if isinstance(w, edition_wizard.EditionWizard))
+        assert dlg.tabs.index("current") == 2 and dlg.paint_button.instate(["disabled"])
+        from hp2_pc_paint import Design
+        dlg.designs = [Design("xkr", "skincop", b"", None, "")]
+        dlg.design.configure(values=[dlg.designs[0].label])
+        dlg.design.current(0)
+        dlg.paint_selected()
+        assert dlg.paint_id.get() == "XKRPCCOP" and not errors
         dlg.close()
         assert len(received) == 2
     finally:
