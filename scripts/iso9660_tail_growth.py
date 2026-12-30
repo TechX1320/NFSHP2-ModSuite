@@ -419,6 +419,7 @@ def build_tail_grown_hp2_iso(
     rebuilt_zdir: Path,
     rebuilt_zzdata: Optional[Path],
     archive_stream: Optional[tuple[int, Callable]] = None,
+    extend_directory: bool = False,
     extra_replacements: Sequence[tuple[str, Path]] = (),
     log: Optional[LogFn] = None,
 ) -> TailGrowthResult:
@@ -452,7 +453,12 @@ def build_tail_grown_hp2_iso(
             f"Reason: {analysis.relocation_reason}"
         )
 
-    if rebuilt_zdir.stat().st_size != analysis.zdir.size:
+    directory_size = rebuilt_zdir.stat().st_size
+    if extend_directory:
+        extra = directory_size - analysis.zdir.size
+        if not archive_stream or not 0 < extra <= 240 or extra % 12:
+            raise ValueError("Invalid number of additional geometry entries.")
+    elif directory_size != analysis.zdir.size:
         raise RuntimeError(
             f"Rebuilt ZDIR must remain the original {analysis.zdir.size:,} bytes; got "
             f"{rebuilt_zdir.stat().st_size:,}."
@@ -497,6 +503,10 @@ def build_tail_grown_hp2_iso(
         cursor += align_up(group.size)
 
     new_image_size = max(old_iso_size, cursor if relocation_plan else new_zz_end)
+    directory_offset = analysis.zdir.offset
+    if extend_directory and directory_size > align_up(analysis.zdir.size):
+        directory_offset = align_up(new_image_size)
+        new_image_size = directory_offset + align_up(directory_size)
     new_volume_sectors = max(analysis.volume_space_sectors, align_up(new_image_size) // SECTOR_SIZE)
     final_size = max(new_image_size, new_volume_sectors * SECTOR_SIZE)
     strategy = analysis.strategy
@@ -532,8 +542,12 @@ def build_tail_grown_hp2_iso(
             _copy_file(source_iso, temp_iso)
 
         with source_iso.open("rb") as original, temp_iso.open("r+b") as stream:
-            # ZDIR remains same-size and can be patched in its existing extent.
-            _copy_path_to_stream(rebuilt_zdir, stream, analysis.zdir.offset)
+            # Stay in the existing sector allocation when possible, otherwise
+            # relocate the expanded index after the archive and all tail files.
+            _copy_path_to_stream(rebuilt_zdir, stream, directory_offset)
+            if extend_directory:
+                _patch_record_size(stream, analysis.zdir.record_offset, directory_size)
+                _patch_record_extent(stream, analysis.zdir.record_offset, directory_offset // SECTOR_SIZE)
 
             # ZZDATA keeps its LBA and may overwrite the old tail-file locations.
             if archive_stream:
@@ -614,7 +628,7 @@ def build_tail_grown_hp2_iso(
                             f"LBA {relocated.new_lba}, size {relocated.size:,}."
                         )
 
-        if _sha256_region(temp_iso, analysis.zdir.offset, rebuilt_zdir.stat().st_size) != _sha256_file(rebuilt_zdir):
+        if _sha256_region(temp_iso, directory_offset, directory_size) != _sha256_file(rebuilt_zdir):
             raise RuntimeError("Completed ISO ZDIR bytes do not match the rebuilt ZDIR.")
         if _sha256_region(temp_iso, analysis.zzdata.offset, new_zz_size) != archive_digest:
             raise RuntimeError("Completed ISO ZZDATA bytes do not match the rebuilt archive.")

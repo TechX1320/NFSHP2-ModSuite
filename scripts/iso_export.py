@@ -88,6 +88,7 @@ def check_limits(exe: bytes):
 
 def roster_summary(image):
     """Report the observed flags separately from the game's unknown runtime capacity."""
+    from hp2_profiles import folder
     details = []
     plan = None
     if image.slus:
@@ -98,6 +99,9 @@ def roster_summary(image):
         details.append(f"Traffic executable patch {analyze_slus(exe)['status'].lower()}")
         plan = trial_signature(exe)
         if plan:
+            if plan.bases:
+                details.append("Isolated card folder " + folder(plan.save_code) if plan.save_code else
+                               "WARNING • older roster uses the stock card folder. Test on a spare card.")
             details.append(f"ModSuite test • {plan.count} selector slots • HUD {plan.debug_hud} • Easy AI {plan.easy_ai}")
         else:
             details.append(check_limits(exe))
@@ -119,16 +123,16 @@ def roster_summary(image):
     flags = [_word(row, 0x53c) == 0 for row in cars]
     details.append(f"{len(cars)} GLOBALB cars, {sum(flags)} with eligibility 0")
     ids = tuple(_text(c, 0).decode("ascii", "replace") for c in cars[SLOT:])
-    if plan and (len(cars) != plan.count or ids != plan.ids):
+    if plan and (len(cars) != plan.count or (hasattr(plan, "ids") and ids != plan.ids)):
         details.append("WARNING • executable and roster disagree")
     elif plan:
         starters, visible = menu_estimate(cars)
         details.append(f"Estimated new player menu {starters}/{visible}")
     if len(cars) > SLOT and not plan:
         details.append(f"{sum(flags[:SLOT])} in first {SLOT}")
-    for row in cars:
-        if _text(row, 0) in (b"BMWM5HP", b"BMWZ8HP"):
-            details.append(f"{_text(row, 0).decode()} ID {_word(row, 0x534)}, HP flag {row[0xe4]}, eligibility {_word(row, 0x53c)}")
+    for row in cars[SLOT:]:
+        if _text(row, 0):
+            details.append(f"{_text(row, 0).decode('ascii', 'replace')} ID {_word(row, 0x534)}, HP flag {row[0xe4]}, eligibility {_word(row, 0x53c)}")
     image.check_source()
     return "  •  ".join(details)
 

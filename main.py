@@ -3803,6 +3803,8 @@ class WorkbenchApp(DirectWorkbench, tk.Tk):
         tools_menu = tk.Menu(menubar, tearoff=False)
         tools_menu.add_command(label="Load filename list…", command=self.select_names)
         tools_menu.add_command(label="Export files from ISO…", command=self.export_iso_files)
+        from hp2_profiles import profile_dialog
+        tools_menu.add_command(label="Check / back up game save…", command=lambda: profile_dialog(self))
         tools_menu.add_command(label="Export ISO index report…", command=self.export_iso_report)
         tools_menu.add_separator()
         tools_menu.add_command(label="Open ISO in legacy mode…", command=lambda: self.open_iso_dialog(legacy=True))
@@ -3826,7 +3828,7 @@ class WorkbenchApp(DirectWorkbench, tk.Tk):
                 mods_menu.entryconfigure(idx, state="disabled")
         mods_menu.add_separator()
         mods_menu.add_command(label="NFS Edition wizard…", command=self.open_edition_wizard)
-        mods_menu.add_command(label="M5 data-only baseline (64-car menu)…", command=self.export_m5_trial)
+        mods_menu.add_command(label="Add Underground 1 car…", command=lambda: self.open_edition_wizard(import_model=True))
         menubar.add_cascade(label="Mods", menu=mods_menu)
 
         patches_menu = tk.Menu(menubar, tearoff=False)

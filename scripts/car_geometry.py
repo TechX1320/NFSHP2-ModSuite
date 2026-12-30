@@ -31,7 +31,6 @@ from ug1_geometry import (
 )
 from hp2_mesh import HP2Model, ModelLibrary, parse_model_container, parse_track_model_library, write_model_manifest, write_model_obj
 from hp2_obj_import import OBJImportError, replace_model_container_from_obj
-from ug1_conversion_wizard import UG1ConversionWizard
 from car_assembly import (
     CarAssemblyViewer, WheelFitment, load_globalb_wheels, parse_globalb_wheels,
     replace_globalb_wheels, validate_wheel_fitments,
@@ -314,17 +313,9 @@ class CarGeometryExplorerFrame(ttk.Frame if ttk else object):
         ttk.Button(roundtrip, text="Verify / repair BIN-LZC pair", command=self.verify_or_repair_geometry_pair).pack(side="left", padx=2)
         ttk.Button(roundtrip, text="Save / Replace Source", command=self.save_replace_source).pack(side="left", padx=2)
         ttk.Button(roundtrip, text="Open assembled 3D preview", command=self.open_assembly_preview).pack(side="left", padx=2)
-        # Arbitrary UG1 -> HP2 geometry compilation remains research-only. The
-        # retail game accepts the rebuilt container, but the current generated
-        # VIF/strip control data does not reproduce the source topology in-game.
-        # Keep the entry point visible so the paused feature is discoverable,
-        # but do not let users accidentally generate another broken car.
+        # Route imports through the additive wizard, never a replacement slot.
         self.ug1_import_button = ttk.Button(
-            roundtrip,
-            text="Import UG1 Car... (paused)",
-            command=self.open_ug1_conversion_wizard,
-            state="disabled",
-        )
+            roundtrip, text="Add Underground 1 car…", command=self.open_ug1_conversion_wizard)
         self.ug1_import_button.pack(side="left", padx=2)
         pair_row = ttk.Frame(top)
         pair_row.grid(row=3, column=0, columnspan=5, sticky="ew", padx=6, pady=(0, 5))
@@ -1280,32 +1271,7 @@ class CarGeometryExplorerFrame(ttk.Frame if ttk else object):
             messagebox.showerror("Save car geometry", str(exc))
 
     def open_ug1_conversion_wizard(self) -> None:
-        if not self.assets:
-            self.refresh_cars()
-        if not self.assets:
-            messagebox.showinfo("Import UG1 Car", "Open/unpack an HP2 workspace before starting the converter.")
-            return
-        if self.current_asset is None:
-            asset = self.asset_by_label.get(self.car_var.get())
-            if asset is None:
-                asset = self.assets[0]
-                self.car_var.set(asset.label)
-            try:
-                self._set_asset(asset)
-            except Exception as exc:
-                messagebox.showerror("Import UG1 Car", str(exc))
-                return
-        try:
-            wizard = UG1ConversionWizard(
-                self,
-                host=self,
-                log=self.log,
-                create_fast_iso=self.create_fast_iso,
-                create_growing_iso=self.create_growing_iso,
-            )
-            wizard.focus_set()
-        except Exception as exc:
-            messagebox.showerror("Import UG1 Car", str(exc))
+        self.winfo_toplevel().open_edition_wizard(import_model=True)
 
     def analyze_ug1_package(self) -> None:
         if not self.current_asset or not self.library:

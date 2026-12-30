@@ -1,4 +1,4 @@
-# NFS HP2 PS2 Mod Suite v0.14.0-beta.4 — User Guide
+# NFS HP2 PS2 Mod Suite v0.14.0-beta.5 — User Guide
 
 This guide is also available inside the application from **Help → Mod Suite Guide**.
 
@@ -15,11 +15,13 @@ The safe, normal workflow from a clean ISO to a testable modded ISO.
 
 Full extraction is optional under Tools → Open ISO in legacy mode. The optional filename list can resolve additional paths. Export an ISO index report if expected files are missing.
 
-## Test the two BMW NFS Editions
+## Add cars
 
-Open the original 64-car NTSC-U ISO, save pending edits and choose **Mods → NFS Edition wizard…**. Leave the **M5 HP** and **Z8 HP** checked and both optional race settings off. The wizard previews the number of records, HP pairs and estimated new-player menu counts in your saved data. **Build test ISO…** always creates a separate full image. The regular Save ISO destination stays unchanged.
+Use **Mods → NFS Edition wizard…** to create a single-paint HP edition from any original car or choose **Queue missing BMWs**. For a PC Underground visual import, run **INSTALL_MODEL_TOOLS.bat** before launching the suite. In **Mods → Add Underground 1 car…**, choose the ZIP, build the preview and queue the new model.
 
-Use a disposable memory card. Cold boot the new image, create a new player, check the total in the regular car selector and try each BMW through a race and a return to the menu. The new cars share the original models and add 10% power over the saved base tunes by default. A working menu, race and profile reload still need in-game confirmation. See the [test checklist](DIRECT_ISO.md) for the expected counts and troubleshooting.
+Review the extra slots, then choose **Apply to workspace**. Click **Save ISO** when ready. If you tune a new slot in Car data, use **Save / Sync BUN + LZC** before saving the ISO. The suite never runs an installer from a mod package.
+
+Use **Tools → Check / back up game save…** with PCSX2 closed. Keep a separate card for testing. Expanded rosters request a different profile folder from the original game. A new slot list may start a fresh profile. See the [test checklist](DIRECT_ISO.md) for counts, save checks and limitations.
 
 ## Workspace, Backups, and Safety
 

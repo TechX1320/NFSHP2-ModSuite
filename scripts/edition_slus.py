@@ -11,6 +11,7 @@ from hashlib import sha256
 import struct
 
 from traffic_unlocker import CLEAN_SLUS_SHA256
+from hp2_profiles import CODE_AT, STOCK, read_code, change_code
 
 TRAFFIC_SHA256 = "01c35b1414f19ecf8fed94c448f1239f4044c08e2207d5595476a25fb5d1be8e"
 SUPPORTED = frozenset((CLEAN_SLUS_SHA256, TRAFFIC_SHA256))
@@ -39,6 +40,7 @@ class TrialOptions:
     boost: int = 10
     debug_hud: bool = False
     easy_ai: bool = False
+    save_code: str = ""
 
     def __post_init__(self):
         if self.bases not in ((19,), (20,), (19, 20), ()):
@@ -57,13 +59,13 @@ class TrialOptions:
         return tuple("BMWM5HP" if n == 19 else "BMWZ8HP" for n in self.bases)
 
 
-def _menu_plan(count):
+def _menu_plan(count, *, extended=False):
     # The original 0x18 entry uses a word at +20 only for a boolean.
     # Two unused bytes follow the maximum of ten skin IDs at +4..+13.
     # Move the boolean to byte 14. Skin count remains a word at +16.
     # The player name at +0x600 and the player-to-player stride never move.
     size = count * MENU_STRIDE
-    if count not in (65, 66) or size > MENU_BOUNDARY:
+    if count not in (range(65, 75) if extended else (65, 66)) or size > MENU_BOUNDARY:
         raise ValueError("Roster exceeds reserved menu memory.")
     plan = {}
     for address in (0x1837C8, 0x1878E0, 0x187934, 0x187958, 0x1879B8,
@@ -83,12 +85,12 @@ def _menu_plan(count):
     return plan
 
 
-def _curve_lookup():
+def _curve_lookup(base=CURVE_BASE):
     # HP2 calls the same function during initialization and vehicle physics.
     # v0 enters with the original table's high part. Select a different
     # base for the extra descriptors and keep the original 148-byte stride.
     # The EE multiply also returns the low product in a0.
-    adjusted = CURVE_BASE + 0x80 - 64 * CURVE_SIZE
+    adjusted = base + 0x80 - 64 * CURVE_SIZE
     return (
         0x2C830040,             # sltiu v1,a0,64
         0x14600006,             # bnez v1,original (word 8)
@@ -115,9 +117,44 @@ def _language_lookup(bases):
     )
 
 
+# For a custom roster, keep a per-slot language map in the unused part of
+# the lookup area. Ten 148-byte descriptors fit between the code and old RW.
+MAP = LANG + 32
+EXTRA = NEW_RX[2] + NEW_RX[5]
+MAX_ADDITIONS = (OLD_RW[2] - EXTRA) // CURVE_SIZE
+EXT_RW = (1, EXTRA - BIAS, EXTRA, EXTRA, OLD_RW[4] + OLD_RW[2] - EXTRA,
+          OLD_RW[5] + OLD_RW[2] - EXTRA, 6, 4096)
+
+
+@dataclass(frozen=True)
+class RosterPlan:
+    bases: tuple[int, ...]
+    debug_hud: bool = False
+    easy_ai: bool = False
+    save_code: str = ""
+
+    def __post_init__(self):
+        if len(self.bases) > MAX_ADDITIONS or any(type(n) is not int or n not in range(64)
+                                                 for n in self.bases):
+            raise ValueError("Select up to ten additions from the original roster.")
+
+    @property
+    def count(self):
+        return 64 + len(self.bases)
+
+
+def _mapped_names():
+    # Leave all retail IDs alone. Map only the language lookup to its
+    # original car while retaining the new physical ID and separate curve.
+    return (0x2C820040, 0x14400004, 0x3C02002B, 0x00441021,
+            0x90440000 | ((MAP - 64) & 0xffff), 0, 0x08000000 | (0x187E80 >> 2), 0)
+
+
 def _write_plan(exe, options):
     """Produce a deterministic result from an already authenticated baseline."""
     data = bytearray(exe)
+    extended = isinstance(options, RosterPlan)
+    base = EXTRA if extended else CURVE_BASE
 
     def replace(address, old, new):
         where = address - BIAS
@@ -126,12 +163,14 @@ def _write_plan(exe, options):
         struct.pack_into("<I", data, where, new)
 
     if options.bases:
+        if options.save_code:
+            change_code(data, options.save_code)
         if (HEADER.unpack_from(data, 52) != OLD_RX or HEADER.unpack_from(data, 84) != OLD_RW
                 or any(data[LOOKUP - BIAS:OLD_RW[1]])):
             raise ValueError("The expected NTSC-U segment layout or empty interval is missing.")
         HEADER.pack_into(data, 52, *NEW_RX)
-        HEADER.pack_into(data, 84, *NEW_RW)
-        for address, (old, new) in _menu_plan(options.count).items():
+        HEADER.pack_into(data, 84, *(EXT_RW if extended else NEW_RW))
+        for address, (old, new) in _menu_plan(options.count, extended=extended).items():
             where = address - BIAS
             if struct.unpack_from("<H", data, where)[0] != old:
                 raise ValueError(f"Unexpected roster layout at 0x{address:X}.")
@@ -141,12 +180,15 @@ def _write_plan(exe, options):
         replace(0x187A2C, 0x8C430014, 0x90430000 | FLAG)  # read flag
         replace(0x188DD8, 0x24030094, 0x08000000 | (LOOKUP >> 2))
         replace(0x188D34, 0x0C061FA0, 0x0C000000 | (LANG >> 2))
-        for address, routine in ((LOOKUP, _curve_lookup()), (LANG, _language_lookup(options.bases))):
+        if extended:
+            data[MAP-BIAS:MAP-BIAS+len(options.bases)] = bytes(options.bases)
+        names = _mapped_names() if extended else _language_lookup(options.bases)
+        for address, routine in ((LOOKUP, _curve_lookup(base)), (LANG, names)):
             struct.pack_into(f"<{len(routine)}I", data, address - BIAS, *routine)
         # Initialize descriptors as the retail 32-sample constructor does.
         # The original GLOBALB loader computes the real samples at load time.
         for i in range(len(options.bases)):
-            row = CURVE_BASE + i * CURVE_SIZE
+            row = base + i * CURVE_SIZE
             struct.pack_into("<32fIIfff", data, row - BIAS, *([4.] * 31 + [0.]),
                              row, SAMPLES, 0., 1., float(SAMPLES - 1))
     if options.debug_hud:
@@ -157,7 +199,7 @@ def _write_plan(exe, options):
     return bytes(data)
 
 
-def patch_executable(exe: bytes, options: TrialOptions) -> bytes:
+def patch_executable(exe: bytes, options: TrialOptions | RosterPlan) -> bytes:
     if sha256(exe).hexdigest() not in SUPPORTED:
         raise ValueError("Use a clean NTSC-U SLUS_203.62 or that exact executable with only "
                          "the suite's traffic patch. Other builds and repeated expansions are unsupported.")
@@ -165,6 +207,41 @@ def patch_executable(exe: bytes, options: TrialOptions) -> bytes:
     if len(result) != len(exe):
         raise ValueError("SLUS size changed.")
     return result
+
+
+def _retail_image(exe, plan):
+    """Undo only this suite's known sites, then authenticate and reproduce."""
+    data = bytearray(exe)
+    if plan.bases:
+        if plan.save_code:
+            data[CODE_AT:CODE_AT+10] = STOCK.encode("ascii")
+        HEADER.pack_into(data, 52, *OLD_RX)
+        HEADER.pack_into(data, 84, *OLD_RW)
+        data[LOOKUP-BIAS:OLD_RW[1]] = bytes(OLD_RW[2]-LOOKUP)
+        for addr, (old, _) in _menu_plan(plan.count, extended=True).items():
+            struct.pack_into("<H", data, addr-BIAS, old)
+        for addr, value in ((0x1837C4, 0xAC400014), (0x1878F4, 0xAC880014),
+                            (0x187A2C, 0x8C430014), (0x188DD8, 0x24030094),
+                            (0x188D34, 0x0C061FA0)):
+            struct.pack_into("<I", data, addr-BIAS, value)
+    if plan.debug_hud:
+        for addr in (0x1812C8, 0x1812E4):
+            struct.pack_into("<I", data, addr-BIAS, 0x8F82AF24)
+    if plan.easy_ai:
+        struct.pack_into("<I", data, 0x193350-BIAS, 0x8F82B168)
+    clean = bytes(data)
+    if sha256(clean).hexdigest() not in SUPPORTED or patch_executable(clean, plan) != exe:
+        raise ValueError("Unrecognized SLUS changes. Open a clean US project.")
+    return clean
+
+
+def unstage_executable(exe):
+    if sha256(exe).hexdigest() in SUPPORTED:
+        return exe, RosterPlan(())
+    current = trial_signature(exe)
+    if current is None:
+        raise ValueError("Unsupported executable. Use the clean NTSC-U SLUS or the suite's traffic patch.")
+    return _retail_image(exe, current), current
 
 
 def trial_signature(exe):
@@ -178,10 +255,30 @@ def trial_signature(exe):
         return None
     bases = ()
     if has_extra:
+        try:
+            save_code = read_code(exe)
+        except ValueError:
+            return None
         first = exe[LANG + 16 - BIAS]
         count = exe[0x194610 - BIAS]
+        if HEADER.unpack_from(exe, 84) == EXT_RW:
+            if not 65 <= count <= 64 + MAX_ADDITIONS:
+                return None
+            try:
+                plan = RosterPlan(tuple(exe[MAP-BIAS:MAP-BIAS+count-64]), hud, ai, save_code)
+                _retail_image(exe, plan)
+                return plan
+            except ValueError:
+                return None
         bases = (19, 20) if count == 66 and first == 19 else (first,)
         if count != 64 + len(bases) or first not in (19, 20):
+            return None
+    if has_extra and save_code:
+        try:
+            options = TrialOptions(bases, 0, hud, ai, save_code)
+            _retail_image(exe, options)
+            return options
+        except ValueError:
             return None
     options = TrialOptions(bases, 0, hud, ai)
     digest = sha256(exe).hexdigest()

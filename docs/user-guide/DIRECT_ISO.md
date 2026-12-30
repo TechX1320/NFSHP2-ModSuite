@@ -1,4 +1,4 @@
-# Direct ISO testing • v0.14.0-beta.4
+# Direct ISO testing • v0.14.0-beta.5
 
 Use an untouched NTSC-U HP2 PS2 image (SLUS-20362). Test on a separate working copy. Keep a backup. This branch has been exercised with synthetic disc layouts and real asset pairs, and still needs retail-disc testing.
 
@@ -27,7 +27,7 @@ The open ISO is always read-only. Reopen the same original image and use Ctrl+S 
 
 Ctrl+S explains when it cannot verify a working copy. Examples include the first save, a missing output, an older workspace, a missing or damaged verification record, or an output changed outside this project. The message appears before the file picker and goes into the log. Save As lets you pick a new target explicitly.
 
-Even with a verified output, an edit that outgrows its allocated sectors can require a full rebuild. The prompt identifies a growing file and the extra space needed. A previous resized image also needs a full copy to restore the original layout. You can cancel before writing. The NFS Edition wizard always creates a separate full image so an experimental executable cannot overwrite a working copy.
+Even with a verified output, an edit that outgrows its allocated sectors can require a full rebuild. The prompt identifies a growing file and the extra space needed. A previous resized image also needs a full copy to restore the original layout. You can cancel before writing. The wizard stages files. Use Save ISO As if you want to keep a previous working copy unchanged.
 
 ## Traffic unlock and quick save
 
@@ -39,46 +39,56 @@ Even with a verified output, an edit that outgrows its allocated sectors can req
 
 ## NFS Edition wizard
 
-**Use a separate PCSX2 memory card.** These experimental changes touch the executable. Selection, race loading, returning to the menu and profile persistence still need in-game testing. Keep existing saves and the original ISO separate.
+1. Start **TEST_DIRECT_ISO.bat**, open your original NTSC-U ISO and finish pending **Save / Sync BUN + LZC** edits. If you used beta 4 to build a separate 66-car image, its extra slots were never staged in the original project. Use the BMW preset to recreate them. Apply traffic first if desired.
+2. Open **Mods → NFS Edition wizard…**. Select one of the 64 original records, a unique ID, a paint and 0–100% extra power. Choose **Queue NFS Edition**. Alternatively **Queue missing BMWs** adds M5 HP in Imola Red and Z8 HP in Topaz Blue with 10% more power. Police, traffic and unusual templates are experimental.
+3. Review up to ten extra slots. New entries use starter eligibility. Existing slots keep their tunes. **Remove** or **Clear** takes entries out of the list. Applying removals deletes the removed tunes from this workspace and can move subsequent IDs. Cancel discards the pending list.
+4. Choose **Apply to workspace**. No ISO is built. The wizard updates both GLOBALB files and the matched executable together. Reopen to add more or tune the new cars in **Car data → GLOBALB.LZC**. Sync only if you edit the tune. The power increase scales the first nine curve samples of the saved template.
+5. Stop PCSX2 and press **Ctrl+S**. This updates the normal verified working copy. Use **Ctrl+Shift+S** for a different destination. A new destination, shifted archive or changed model layout can require a full copy.
+6. Under **Tools → Export files from ISO… → Choose another ISO…** select the saved output. **Select roster files** reports the slot count, IDs, eligibility and save folder. The source ISO remains unchanged.
 
-1. Open the original 64-car NTSC-U source with **Open ISO**. Finish **Save / Sync BUN + LZC** if you edited a car. The wizard accepts a clean US executable or that exact executable with only the suite's traffic patch. A previous test image, a different region or another executable mod requires starting again from the original.
-2. Choose **Mods → NFS Edition wizard…**. Leave **BMW M5 HP** and **BMW Z8 HP** checked. Leave the two race experiments off. The preview reads the saved car table, including saved traffic changes.
-3. Click **Build test ISO…**. Give it a new filename such as `HP2-Editions-66.iso`. Allow space for a complete copy. The builder uses a temporary workspace and verifies the SLUS and both GLOBALB copies on disk. Your normal working ISO, cache and Ctrl+S destination stay intact.
-4. Under **Tools → Export files from ISO… → Choose another ISO…**, select that new image. Click **Select roster files**. Look for **66 selector slots**, **66 GLOBALB cars**, **BMWM5HP ID 64** and **BMWZ8HP ID 65**. Each BMW should report HP flag 1 and eligibility 0. No export is needed to read the report.
-5. Fully stop emulation. Boot that exact file with a fresh player and no old save state. In the same regular car selection mode used for the 64-car test, record the unlocked count. Look through the full carousel, including entries with blank icons. Check that both normal BMWs remain and the two extra entries have one paint each.
-6. Start a race with each new BMW, finish or quit, return to selection and switch to an original car. Save the test profile, restart and check selection again. If this fails, report the count, game mode, the first failing step, any PCSX2 error and whether traffic was enabled. Try a single edition at a time from the original source to isolate the failure.
+## Add a PC Underground 1 model
 
-| Estimated regular menu on a fresh profile | No new BMWs | One new BMW | Both new BMWs |
-|---|---:|---:|---:|
-| Hidden traffic (stock) | 7/49 | 8/50 | 9/51 |
-| With all 15 traffic unlocks | 22/64 | 23/65 | 24/66 |
+1. Run **INSTALL_MODEL_TOOLS.bat** once before launching the suite. It installs NumPy and Pillow with the same Python launcher. No Underground installation is needed.
+2. Open **Mods → Add Underground 1 car…**. Choose a single-car ZIP containing GEOMETRY.BIN and optionally a sibling TEXTURES.BIN, or select GEOMETRY.BIN directly. The loader ignores installer programs and .u1car configuration files.
+3. For the test Skyline choose **SKYLINE**, **Nissan**, **BMWM5** (ID 19) and **Bayside blue**. Select **Build preview** and inspect front, side and rear. The preview decodes the converted PS2 triangles. In-game lighting and accessories may differ.
+4. Click **Queue new car**. Optional **Add HP twin** creates another slot with the same geometry and a separate +10% curve. If you already tuned the regular version, reopen the wizard and select the saved car before creating its twin.
+5. Apply and save as above. The first model build adds GEOMETRY.BIN and GEOMETRY.LZC under the new folder and extends ZDIR and ZZDATA. It streams from the source without unpacking the ISO. Later edits can quick-save when the file set and sector allocations stay the same. Check that the original M5 still works and the new model has its own geometry pair in the output.
 
-With both BMWs the file contains **66 records** either way. The normal car selector skips 15 hidden traffic entries on stock settings. The wizard estimates the visible count separately from capacity. Profile rewards, cheats, eligibility edits or another mode can change it. Compare against your own baseline in the same mode. Expect two additional entries when both BMWs are selected. If the count stays unchanged, capture both screens.
+This is an experimental visual conversion. It uses the stock BASE and KIT00 parts and a source wheel if present. It reduces geometry to the HP2 template budget and samples colors on vertices. It does not port full-resolution textures, custom liveries, other body kits, menu art, engine audio or Underground physics. The HP2 template supplies dimensions, collision, damage handling, attachments, starting tune and localized name references. Icons can be shared or blank. Adjust performance independently in Car data. Custom model IDs must fit the target's fixed name fields and have unique archive paths.
 
-### What changes
+## Test counts and saves
 
-The standard roster has 23 road models and 21 matching HP entries. FRONTB contains logo and thumbnail names for both missing BMWs. Their actual vehicle rows need to be added to GLOBALB. The wizard preserves all 64 existing rows and their paints, appends the selected entries and uses existing models and paints. M5 HP uses Imola Red and Z8 HP uses Topaz Blue. The original Z8 retains its own unlock rules. Display text reuses localized base names. The appearance of the HP artwork is unverified.
+| Estimated regular menu on a fresh profile | Stock slots only | Skyline only | Both BMWs | BMWs and Skyline | Plus Skyline HP |
+|---|---:|---:|---:|---:|---:|
+| Hidden traffic | 7/49 | 8/50 | 9/51 | 10/52 | 11/53 |
+| With 15 traffic unlocks | 22/64 | 23/65 | 24/66 | 25/67 | 26/68 |
 
-The power adjustment applies to each saved base curve, from 0 to 30% extra. A saved +20% M5 and the default +10% produce +32% compared with the original. Both additions have starter eligibility. Existing career rewards and the automatic AI opponent pool are outside this trial.
+The numerator estimates starter eligibility. Hidden traffic, other game modes and existing rewards affect the on-screen counts. The 74-record ceiling is a test limit. Only the earlier BMW experiment has been confirmed in game.
 
-**Mods → M5 data-only baseline (64-car menu)…** keeps the earlier comparison available. That image held 65 records but displayed 22/64 with traffic in the previous test. Use the wizard for the expanded selector.
+**Use a spare card with only test data.** Close PCSX2 and use **Tools → Check / back up game save… → Make verified copy…** to duplicate a file-based card to an unused filename. The tool compares the copy byte for byte by digest and never mounts it. For a folder card, duplicate the entire folder with the emulator closed. Keep the original disconnected during testing.
+
+The retail US settings.db stores the two player selection tables within a 0x114E0-byte block. Expanding the selector changes their entry layout. The wizard changes the card folder identifier used at 0x12E038 so expanded builds request a different folder from BASLUS-20362HP2. A different order, ID, template or paint can select a new folder. Ordinary tuning retains the folder. Clearing every extra slot restores the retail identifier. Beta 4 expanded builds used the stock folder. Keep their cards separate. Do not rename or migrate profiles between layouts.
+
+Cold boot the exact output without a save state. Create a player, race an added car, return to the menu, save and shut down. Cold boot again with the same test card and image. Check the name, points, event progress, cars, selected paint and an original car. If possible, verify the original profile on a separate copy with the original game. Stop if asked to format a card or overwrite an unexpected profile.
+
+**Check exported save…** accepts an individual settings.db, a single-save ZIP, or an uncompressed PSU export. It checks the expected size and 32-bit word sum used at 0x1878B0 and reports a recognized folder mismatch. It never repairs a save. A passing check cannot establish that the game loads a profile correctly. Actual emulator save compatibility is unverified.
 
 ### Notes from the clean NTSC-U executable
 
-The original SLUS matches the six code checks in the roster report. Addresses below are PS2 virtual addresses. The wizard verifies the entire input and output executable against known hashes.
+The original SLUS matches the six code checks in the roster report. Addresses below are PS2 virtual addresses. The wizard authenticates the original executable, reconstructs its expected changes and checks the result.
 
 | Area | Evidence and change under test |
 |---|---|
 | GLOBALB loading | `0x187F98` initializes 64 vehicle rows at 0x560 bytes each. The trial extends the loop and provides separate 148-byte performance curve records for the extra slots via `0x188DD8`. |
-| Player storage | The old 64 × 24-byte entries end at the next field at +0x600. The test packs the boolean into byte 14 after ten skin slots. 66 × 20 bytes uses 1320 of the available 1536 bytes. Construction, access, clear and cleanup use this layout. |
-| Selection | `0x183C70` checks eligibility and `0x1944E8` builds the selection list. The trial extends these loops and the thumbnail pass. `0x188D34` maps new localized name lookups to the base BMW IDs. |
+| Player storage | The old 64 × 24-byte entries end at the next field at +0x600. The test packs the boolean into byte 14 after ten skin slots. 74 × 20 bytes uses 1480 of the available 1536 bytes. Construction, access, clear and cleanup use this layout. |
+| Selection | `0x183C70` checks eligibility and `0x1944E8` builds the selection list. The trial extends these loops and the thumbnail pass. `0x188D34` maps new localized name lookups to the chosen source IDs. |
 | Counters | `0x194548` skips status 3 in normal selection. The carousel stores total and unlocked entries at +4 and +8, which `0x197C28` reads to display the fraction. Separate group counters at `0x24B2A0` and `0x24B348` also scan the new capacity. |
 
 The extra lookups and curve records use checked space between the two load segments. File length and the end of writable memory stay unchanged. These checks cannot prove that all game modes, the PS2 loader or saved profiles support the new IDs.
 
 ### Optional race tests
 
-For a separate comparison uncheck both BMWs and choose **one** race option. Use the original 64-car source each time. Leave the other settings, car, course and difficulty identical.
+For a separate comparison start with no extra slots and choose **one** race option. Use the original 64-car source each time. Leave the other settings, car, course and difficulty identical.
 
 - **Debug HUD** tests the two checks at `0x1812C8` and `0x1812E4`. Look for CPU and graphics FPS and position readouts in a race.
 - **Super easy AI** tests the flag read at `0x193350`. Compare the opponents' pace and gap over the same race. The effect may depend on the mode.
@@ -99,4 +109,4 @@ The archive stores hashes. Only recognized paths appear, and each tab filters th
 
 For diagnosis, share **Tools → Export ISO index report** and the relevant log lines. The JSON includes paths, sizes, offsets, hashes and disc metadata, with no asset payloads or local filenames. Review log lines for private paths. Do not post game assets to GitHub.
 
-The public source lacks slus_game_patches.py, slus_research_catalog.py and the console patch JSON. Dependent tabs stay unavailable in this checkout. The original traffic tool remains accessible. The UG1 importer is still paused.
+The public source lacks slus_game_patches.py, slus_research_catalog.py and the console patch JSON. Dependent tabs stay unavailable in this checkout. The original traffic tool remains accessible. The new model wizard is available in direct ISO mode.

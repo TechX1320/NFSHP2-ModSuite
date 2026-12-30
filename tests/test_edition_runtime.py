@@ -127,7 +127,7 @@ def test_roster_storage_boundaries():
     assert rw[2]+rw[5] == ee.OLD_RW[2]+ee.OLD_RW[5]
 
 
-def _walk(words, slot):
+def _walk(words, slot, names=()):
     """Check just the two short ModSuite lookups, including their delay slots."""
     r = {0: 0, 2: 0x310000, 4: slot, 31: -1}
     pc, branch = 0, None
@@ -145,6 +145,8 @@ def _walk(words, slot):
                 branch = pc + 1 + imm
         elif op == 15:
             r[dst] = imm << 16
+        elif op == 36:
+            r[dst] = names[r[src] + imm - ee.MAP]
         elif op == 9:
             r[dst] = r[src] + imm
         elif op == 2:
@@ -153,7 +155,7 @@ def _walk(words, slot):
             branch = r[31]
         elif w == 0x00832018:
             r[4] *= r[3]
-        elif w == 0x00821021:
+        elif w in (0x00821021, 0x00441021):
             r[2] = r[4] + r[2]
         else:
             raise AssertionError(hex(w))
@@ -224,28 +226,86 @@ def _exercise_wizard(tmp_path, monkeypatch):
     try:
         app.open_iso(_source(tmp_path))
         app.update()
-        digest = sha256(app.direct.original(SLUS)).hexdigest()
-        monkeypatch.setattr(edition_wizard, "SUPPORTED", {digest})
-        monkeypatch.setattr(app, "_save_direct", lambda save_as, experiment: received.append((save_as, experiment)))
+        import time
+        class FakeRoster:
+            stock = [f"CAR{i}" for i in range(64)]
+            current = []
+            visible, starters = 64, 22
+            plan = ee.RosterPlan(())
+
+            def __init__(self, disc):
+                assert disc is app.direct
+
+            def skins(self, base):
+                return {6: "Red", 4: "Blue"}
+
+            def apply(self, *args):
+                received.append(args)
+                return 67, (25, 67)
+        monkeypatch.setattr(edition_wizard, "Roster", FakeRoster)
+        monkeypatch.setattr(edition_wizard, "read_code", lambda exe: "H2MABCDEFG")
+        monkeypatch.setattr(main.messagebox, "showinfo", lambda *a, **k: None)
+        monkeypatch.setattr(main.messagebox, "showwarning", lambda *a, **k: errors.append(a))
+        monkeypatch.setattr(app, "_save_direct", lambda *a, **k: errors.append("unexpected ISO save"))
+        monkeypatch.setattr(app, "_after_traffic_write", lambda: received.append("refreshed"))
         app.open_edition_wizard()
         app.update()
         assert not errors
         dlg = next(w for w in app.winfo_children() if isinstance(w, edition_wizard.EditionWizard))
-        assert dlg.options() == ee.TrialOptions() and "66 records" in dlg.summary.get()
-        dlg.boost.set("40")
-        assert dlg.build.instate(["disabled"])
-        dlg.enabled[19].set(False)
-        dlg.boost.set("5")
-        assert dlg.options().ids == ("BMWZ8HP",)
-        dlg.enabled[20].set(False)
-        dlg.preview()
-        assert dlg.build.instate(["disabled"])
-        dlg.hud.set(True)
-        dlg.preview()
-        assert dlg.options() == ee.TrialOptions((), 0, True)
-        dlg.enabled[20].set(True)
-        dlg.preview()
-        dlg.build.invoke()
-        assert received == [(True, ee.TrialOptions((20,), 5, True))]
+        assert dlg.apply_button.instate(["disabled"]) and "64 records" in dlg.summary.get()
+        dlg.bmws()
+        dlg.bmws()
+        assert "24/66" in dlg.summary.get()
+        dlg.base.current(33)
+        dlg.base_changed()
+        dlg.boost.set("25")
+        dlg.add_edition()
+        assert "25/67" in dlg.summary.get()
+        dlg.apply_button.invoke()
+        end = time.monotonic() + 5
+        while dlg.winfo_exists() and time.monotonic() < end:
+            app.update()
+            time.sleep(.01)
+        assert not errors and len(received) == 2 and received[-1] == "refreshed"
+        assert [s.key for s in received[0][0]] == ["BMWM5HP", "BMWZ8HP", "CAR33HP"]
+        assert received[0][0][-1].boost == 25
+        app.open_edition_wizard(import_model=True)
+        app.update()
+        dlg = next(w for w in app.winfo_children() if isinstance(w, edition_wizard.EditionWizard))
+        assert dlg.tabs.index("current") == 1
+        dlg.close()
+        assert len(received) == 2
     finally:
         app.destroy()
+
+
+def test_custom_lookups_and_bounds():
+    bases = (19, 20, 0, 63, 7, 18, 42, 23, 19, 19)
+    assert ee.RosterPlan(bases).count == 74
+    assert ee.EXTRA + len(bases)*ee.CURVE_SIZE <= ee.OLD_RW[2]
+    assert ee.MAP + len(bases) <= ee.EXTRA
+    for slot in range(74):
+        dest, r = _walk(ee._mapped_names(), slot, bases)
+        assert dest == 0x187e80 and r[4] == (slot if slot < 64 else bases[slot-64])
+        dest, r = _walk(ee._curve_lookup(ee.EXTRA), slot)
+        if slot < 64:
+            assert (dest, r[2], r[3], r[4]) == (0x188de0, 0x310000, 148, slot)
+        else:
+            assert dest == -1 and r[2] == ee.EXTRA+128+148*(slot-64)
+    for invalid in (bases+(1,), (-1,), (64,), (True,)):
+        with pytest.raises(ValueError):
+            ee.RosterPlan(invalid)
+
+
+def test_custom_plans_with_private_fixture():
+    path = fixture_path(SLUS)
+    if not path.is_file() or sha256(path.read_bytes()).hexdigest() != ee.CLEAN_SLUS_SHA256:
+        pytest.skip("requires external clean US executable")
+    clean = path.read_bytes()
+    for n in range(1, 11):
+        plan = ee.RosterPlan(tuple(i*7 for i in range(n)), n % 2 == 0, n % 3 == 0)
+        changed = ee.patch_executable(clean, plan)
+        assert ee.unstage_executable(changed) == (clean, plan)
+        bad = bytearray(changed)
+        bad[ee.LOOKUP-ee.BIAS] ^= 1
+        assert ee.trial_signature(bytes(bad)) is None

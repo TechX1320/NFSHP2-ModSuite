@@ -181,14 +181,15 @@ def test_hot_pursuit_randomizer_is_deterministic_and_preserves_tree_shape(tmp_pa
     assert all(entry.difficulty >= 5 for entry in parsed.opponents)
 
 
-def test_workbench_registers_hot_pursuit_tab_and_pauses_ug1_import() -> None:
+def test_workbench_registers_hot_pursuit_tab_and_routes_ug1_to_additions() -> None:
     root = Path(__file__).resolve().parents[1]
     main_source = (root / "main.py").read_text(encoding="utf-8")
     car_source = (root / "scripts" / "car_geometry.py").read_text(encoding="utf-8")
     assert 'main.add(self.hot_pursuit_tab, text="Hot Pursuit events")' in main_source
     assert "HotPursuitEventExplorerFrame" in main_source
-    assert 'text="Import UG1 Car... (paused)"' in car_source
-    assert 'state="disabled"' in car_source
+    assert 'text="Add Underground 1 car…"' in car_source
+    assert "open_edition_wizard(import_model=True)" in car_source
+    assert "UG1ConversionWizard(" not in car_source
 
 
 def test_hot_pursuit_randomizer_has_championship_option_parity() -> None:

@@ -81,13 +81,12 @@ class MeshPacket:
     metadata_flags_2c: int = 0
     metadata_words: Tuple[int, int, int] = (0, 0, 0)
 
-    def triangle_faces(self) -> List[Face]:
-        """Return the game draw packet as a conventional triangle list.
+    decoded_faces: Optional[List[Face]] = None
 
-        HP2 records the number of rendered strip triangles separately from the
-        number of vertices. Any trailing VIF vertices are strip carry/seed data
-        and are intentionally excluded.
-        """
+    def triangle_faces(self) -> List[Face]:
+        """Use the VU restart masks, with a fallback for older packet formats."""
+        if self.decoded_faces is not None:
+            return self.decoded_faces
         maximum = max(0, min(self.triangle_count, self.vertex_count - 2))
         faces: List[Face] = []
         for strip_triangle in range(maximum):
@@ -349,7 +348,19 @@ def _parse_packet(
     positions = _decode_positions(commands, vertex_count)
     uvs = _decode_uvs(commands, vertex_count)
     colors = _decode_colors(commands, vertex_count)
+    # A draw packet can contain several strips. Taking the first N
+    # triangles would bridge unrelated panels with long, spiky faces.
+    decoded_faces = None
+    from u1bridge.core import decode_strip
+    try:
+        native = decode_strip(packet_data)
+        triangles = native.triangles()
+        if len(triangles) == triangle_count and len(native.verts) == vertex_count:
+            decoded_faces = triangles
+    except (IndexError, ValueError, struct.error):
+        pass
     return MeshPacket(
+        decoded_faces=decoded_faces,
         index=packet_index,
         material_slot=material_slot,
         vif_offset=vif_offset,

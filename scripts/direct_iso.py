@@ -262,9 +262,15 @@ class DirectISO(ISOIndex):
                 if not data:
                     raise ValueError(f"Empty replacement: {name}")
                 changes[name] = data
+        if (self.workspace / "roster.assets").is_file():
+            from roster import read_assets
+            changes.update(read_assets(self))
         return changes
 
     def _validate(self, changes):
+        if SLUS in changes or (self.workspace / "roster.assets").is_file() or any(n not in self.files for n in changes):
+            from roster import verify_workspace
+            verify_workspace(self, changes)
         checked = set()
         for name, payload in changes.items():
             if name == SLUS:
@@ -277,7 +283,7 @@ class DirectISO(ISOIndex):
             checked.add(p.with_suffix(""))
             raw = p.with_suffix("." + PAIRS[p.stem]).as_posix()
             lzc = p.with_suffix(".LZC").as_posix()
-            if raw not in self.files or lzc not in self.files:
+            if (raw not in self.files or lzc not in self.files) and not (raw in changes and lzc in changes):
                 raise ValueError(f"Incomplete ISO pair for {name}. Check your filename list.")
             def data_for(key):
                 return changes[key] if key in changes else self.original(key)
@@ -295,7 +301,7 @@ class DirectISO(ISOIndex):
         for name, payload in changes.items():
             if name == SLUS:
                 continue
-            for row in self.files[name]:
+            for row in self.files.get(name, ()):
                 updates[row.offset] = payload
         shift = 0
         edits = []
@@ -313,6 +319,19 @@ class DirectISO(ISOIndex):
                     struct.pack_into("<Ii", index, i * 12 + 4, (start + shift) // SECTOR_SIZE, size)
             if data is not None:
                 shift += self._extra(start, part.old_size, size)
+        # The NTSC-U loader reads the directory size from the disc and
+        # scans all twelve-byte rows. Append unique names after originals.
+        used = {row.name_hash for row in self.rows}
+        for name in sorted(changes):
+            if name in self.files or name == SLUS:
+                continue
+            key = nfs_filename_hash(normalize_archive_path(name))
+            if key in used:
+                raise ValueError(f"Archive name already exists or collides: {name}")
+            used.add(key)
+            start = align_up(self.data.size + shift)
+            index.extend(struct.pack("<IIi", key, start // SECTOR_SIZE, len(changes[name])))
+            shift = start + align_up(len(changes[name])) - self.data.size
         if self.data.size + shift > 0xFFFFFFFF:
             raise ValueError("Result exceeds the ISO9660 single-extent size limit.")
         return bytes(index), edits, shift
@@ -349,6 +368,11 @@ class DirectISO(ISOIndex):
                 emit(bytes(padding))
                 cursor = start + allocated
             copy_until(self.data.size)
+            for name in sorted(changes):
+                if name not in self.files and name != SLUS:
+                    emit(bytes(-target.tell() % SECTOR_SIZE))
+                    emit(changes[name])
+                    emit(bytes(-target.tell() % SECTOR_SIZE))
             self.check_source()
             return digest.hexdigest()
 
@@ -366,6 +390,7 @@ class DirectISO(ISOIndex):
                 source_iso=self.source, output_iso=output, rebuilt_zdir=zdir,
                 rebuilt_zzdata=None, extra_replacements=extra, log=log,
                 archive_stream=(self.data.size + shift, write_archive),
+                extend_directory=len(index) > self.zdir.size,
             )
 
     def _receipt(self, output):
@@ -420,6 +445,15 @@ class DirectISO(ISOIndex):
 
     def layout_reason(self, receipt):
         """Fast preview using file sizes only. Build checks the actual payloads again."""
+        assets = self.workspace / "roster.assets"
+        if assets.is_file() and assets.stat().st_size:
+            if receipt and receipt.get("model_files"):
+                if self._fits_models(receipt, self.changes()):
+                    return ""
+                return ("The set of edited files or their sector requirements changed since "
+                        "the model build. The archive must be laid out again.")
+            return ("New car models need their own archive files and a larger ZDIR file index. "
+                    "Rebuild the working ISO to include them.")
         for name, rows in self.files.items():
             path = self.root / name
             if path.is_file():
@@ -473,25 +507,84 @@ class DirectISO(ISOIndex):
                         new = wanted[i:i + SECTOR_SIZE]
                         if prev != new:
                             writes.append((offset + i, prev, new))
+            return self._write_sectors(out, writes)
+
+    def _write_sectors(self, out, writes):
+        self.check_source()
+        try:
+            for offset, _, wanted in writes:
+                out.seek(offset)
+                out.write(wanted)
+            out.flush()
+            os.fsync(out.fileno())
+            for offset, _, wanted in writes:
+                if _read(out, offset, len(wanted)) != wanted:
+                    raise OSError(f"ISO read-back verification failed at {offset:,}")
             self.check_source()
-            try:
-                for offset, _, wanted in writes:
-                    out.seek(offset)
-                    out.write(wanted)
-                out.flush()
-                os.fsync(out.fileno())
-                for offset, _, wanted in writes:
-                    if _read(out, offset, len(wanted)) != wanted:
-                        raise OSError(f"ISO read-back verification failed at {offset:,}")
-                self.check_source()
-            except BaseException:
-                for offset, before, _ in writes:
-                    out.seek(offset)
-                    out.write(before)
-                out.flush()
-                os.fsync(out.fileno())
-                raise
+        except BaseException:
+            for offset, before, _ in writes:
+                out.seek(offset)
+                out.write(before)
+            out.flush()
+            os.fsync(out.fileno())
+            raise
         return sum(len(data) for _, _, data in writes)
+
+    @staticmethod
+    def _fits_models(receipt, changes):
+        # Conservative: require the same set of edited paths in the same
+        # allocation classes. Removing a file needs a rebuild from the source.
+        saved = receipt.get("model_files") if receipt and receipt["grown"] else None
+        return (isinstance(saved, dict) and saved.keys() == changes.keys() and
+                all(isinstance(v, list) and len(v) == 2 and type(v[0]) is int and v[0] > 0
+                    and align_up(v[0]) == align_up(len(changes[name])) for name, v in saved.items()))
+
+    def _patch_models(self, output, receipt, changes, index, shift):
+        # Use only the parsed output's verified physical addresses. The
+        # original SLUS and ZDIR locations may now hold different files.
+        image = ISOIndex(output, changes)
+        if (image.stamp != receipt["stamp"] or image.data.size != self.data.size + shift or
+                _digest(image.index) != receipt.get("model_index")):
+            raise ValueError("Working ISO layout changed. Save to a new filename.")
+        wanted_index = bytearray(image.index)
+        lengths = {nfs_filename_hash(normalize_archive_path(name)): len(value)
+                   for name, value in changes.items() if name != SLUS}
+        for i, row in enumerate(image.rows):
+            if row.name_hash in lengths and row.size:
+                struct.pack_into("<i", wanted_index, 12*i + 8, lengths[row.name_hash])
+        if wanted_index != index:
+            raise ValueError("Model archive offsets changed. Use Save ISO As to rebuild.")
+        writes = []
+        def queue(out, offset, old_size, digest, payload):
+            size = max(old_size, len(payload))
+            current = _read(out, offset, size)
+            if _digest(current[:old_size]) != digest:
+                raise RuntimeError("Previous model build contents changed. Save to a new filename.")
+            wanted = payload.ljust(size, b"\0")
+            for i in range(0, size, SECTOR_SIZE):
+                old, new = current[i:i+SECTOR_SIZE], wanted[i:i+SECTOR_SIZE]
+                if old != new:
+                    writes.append((offset+i, old, new))
+
+        with output.open("r+b") as out:
+            for name, data in changes.items():
+                size, digest = receipt["model_files"][name]
+                if name == SLUS:
+                    if not image.slus or image.slus.size != size or size != len(data):
+                        raise ValueError("Working executable layout changed.")
+                    queue(out, image.slus.offset, size, digest, data)
+                    continue
+                seen = set()
+                for row in image.files[name]:
+                    if row.offset in seen:
+                        continue
+                    if row.size != size or row.offset + max(size, len(data)) > image.data.size:
+                        raise ValueError(f"Working model layout changed for {name}.")
+                    seen.add(row.offset)
+                    queue(out, image.data.offset + row.offset, size, digest, data)
+            queue(out, image.zdir.offset, image.zdir.size, receipt["model_index"], index)
+            image.check_source()
+            return self._write_sectors(out, writes)
 
     def build(self, output: Path, *, log: Callable = print, overwrite=False, quick_only=False):
         """A first build is transactional. Only our own verified copy is updated in place."""
@@ -528,7 +621,11 @@ class DirectISO(ISOIndex):
         index, edits, shift = self._layout(changes)
         regions = self._regions(index, edits, changes)
         log(f"{len(changes)} changed files: {', '.join(sorted(changes)) or 'restore stock'}")
-        if receipt and not shift and not receipt["grown"]:
+        models = len(index) > self.zdir.size
+        if models and self._fits_models(receipt, changes):
+            written = self._patch_models(output, receipt, changes, index, shift)
+            mode = "Incremental" if written else "Already current"
+        elif receipt and not shift and not receipt["grown"]:
             written = self._patch(output, regions, receipt["regions"])
             mode = "Incremental" if written else "Already current"
         else:
@@ -547,6 +644,11 @@ class DirectISO(ISOIndex):
                     log("Streaming resized archive into new ISO…")
                     self._grow(tmp, changes, index, edits, shift, log)
                     mode = "Resized"
+                    if len(index) > self.zdir.size:
+                        image = ISOIndex(tmp, changes)
+                        if image.index != index or any(image.original(name) != value
+                                                       for name, value in changes.items()):
+                            raise RuntimeError("New car archive verification failed.")
                 else:
                     log("Copying original ISO once…")
                     shutil.copyfile(self.source, tmp)
@@ -560,6 +662,9 @@ class DirectISO(ISOIndex):
         meta = dict(source=self.key, path=str(output), stamp=_stamp(output),
                     files=sorted(changes), grown=bool(shift),
                     regions={str(pos): [len(data), _digest(data)] for pos, (_, data) in regions.items()})
+        if models:
+            meta["model_index"] = _digest(index)
+            meta["model_files"] = {name: [len(data), _digest(data)] for name, data in changes.items()}
         _atomic(self._receipt(output), json.dumps(meta, indent=2).encode())
         log(f"{mode}: {written:,} bytes written. Verified {output}")
         return BuildResult(mode, tuple(sorted(changes)), written, output)

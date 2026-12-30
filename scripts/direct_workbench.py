@@ -177,14 +177,14 @@ class DirectWorkbench:
             changes = self.direct.changes()
             lines = []
             for name, data in sorted(changes.items()):
-                old = self.direct.slus.size if name == SLUS else self.direct.files[name][0].size
+                old = self.direct.slus.size if name == SLUS else (self.direct.files[name][0].size if name in self.direct.files else 0)
                 lines.append(f"{name}    {old:,} → {len(data):,} bytes")
             messagebox.showinfo("Saved differences from original",
                                 "\n".join(lines) or "No saved changes in this cache. Save edits in the editor first.")
         except Exception as exc:
             messagebox.showerror("Could not compare files", str(exc))
 
-    def open_edition_wizard(self):
+    def open_edition_wizard(self, import_model=False):
         if self.saving_iso:
             return
         if not self.direct:
@@ -192,7 +192,8 @@ class DirectWorkbench:
             return
         try:
             from edition_wizard import EditionWizard
-            EditionWizard(self, self.direct)
+            self._before_traffic_write(self.direct.workspace)
+            EditionWizard(self, self.direct, import_model)
         except Exception as exc:
             messagebox.showerror("Could not start the NFS Edition wizard", str(exc))
 
