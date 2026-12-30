@@ -89,12 +89,28 @@ def compare_globalb_pair(paths: GlobalBPairPaths) -> Tuple[bool, Optional[str], 
     return bun == unpacked, bun_hash, unpacked_hash
 
 
+def pair_revision(opened_path: Path) -> tuple[Optional[str], Optional[str]]:
+    """Fingerprints of BOTH on-disk files, independent of editor buffers and backups."""
+    paths = resolve_globalb_pair_paths(opened_path)
+    return tuple(sha256_bytes(p.read_bytes()) if p.is_file() else None
+                 for p in (paths.bun, paths.lzc))
+
+
+def check_pair_revision(path: Path, expected) -> None:
+    if expected is not None and pair_revision(path) != expected:
+        raise RuntimeError(
+            "Another tool changed the saved bundle. No edits were written. "
+            "Keep a note of any pending values, reopen the file and reapply them."
+        )
+
+
 def save_synchronized_globalb_pair(
     payload: bytes,
     opened_path: Path,
     *,
     preserve_template_size: bool = True,
     max_chain: int = 256,
+    expected_revision: Optional[tuple[Optional[str], Optional[str]]] = None,
 ) -> GlobalBPairSaveReport:
     """Write BUN and LZC from one payload, with backups and full verification.
 
@@ -110,6 +126,7 @@ def save_synchronized_globalb_pair(
             f"The companion LZC template is required but was not found:\n{paths.lzc}"
         )
 
+    check_pair_revision(opened_path, expected_revision)
     original_lzc = paths.lzc.read_bytes()
     original_bun = paths.bun.read_bytes() if paths.bun.exists() else None
 
@@ -138,6 +155,7 @@ def save_synchronized_globalb_pair(
     # atomic for each individual file.
     temp_bun: Optional[Path] = None
     temp_lzc: Optional[Path] = None
+    started_replace = False
     try:
         with tempfile.NamedTemporaryFile(
             prefix="GLOBALB_", suffix=".BUN.tmp", dir=paths.bun.parent, delete=False
@@ -155,11 +173,15 @@ def save_synchronized_globalb_pair(
             temp_lzc = Path(handle.name)
 
         # LZC first, then BUN. Roll back both if either replacement fails.
+        check_pair_revision(opened_path, expected_revision)
         os.replace(temp_lzc, paths.lzc)
+        started_replace = True
         temp_lzc = None
         os.replace(temp_bun, paths.bun)
         temp_bun = None
     except Exception:
+        if not started_replace:
+            raise  # Never roll an external writer back to our stale snapshot.
         # Best-effort rollback to the exact pre-save state.
         try:
             paths.lzc.write_bytes(original_lzc)

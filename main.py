@@ -74,6 +74,7 @@ from app_paths import (
     tool_search_roots,
 )
 from globalb_pair import (
+    pair_revision,
     compare_globalb_pair,
     resolve_globalb_pair_paths,
     save_synchronized_globalb_pair,
@@ -1103,6 +1104,8 @@ class GlobalBEditorFrame(ttk.Frame):
         self.open_traffic_patcher = open_traffic_patcher
 
         self.file_path: Optional[Path] = None
+        self.loaded_revision = None
+        self.pair_saving = False
         self.source_lzc_path: Optional[Path] = None
         self.data: bytearray = bytearray()
         self.records: List[CarRecord] = []
@@ -1429,6 +1432,9 @@ class GlobalBEditorFrame(ttk.Frame):
             self.open_path(Path(path))
 
     def open_path(self, path: Path) -> None:
+        if self.pair_saving:
+            raise RuntimeError("Wait for GLOBALB to finish saving before opening another file.")
+        self.loaded_revision = pair_revision(path)
         self.file_path = path
         self.source_lzc_path = None
 
@@ -1693,6 +1699,28 @@ class GlobalBEditorFrame(ttk.Frame):
                 pass
         self.draw_graph()
 
+    def refresh_saved_pair(self) -> None:
+        """Reload external workspace edits while keeping the selected car."""
+        if not self.file_path or self.pair_saving:
+            return
+        if self.loaded_revision == pair_revision(self.file_path):
+            return
+        if self.dirty or self.fields_dirty:
+            raise RuntimeError("GLOBALB changed in another editor. Preserve pending values and reopen the pair.")
+        selected = self.records[self.current_index].offset if self.current_index is not None else None
+        self.open_path(self.file_path)
+        for record in self.records:
+            if record.offset == selected:
+                self.select_index(record.index)
+                break
+        self.log("Reloaded saved GLOBALB changes into Car data.")
+
+    def _is_loaded_companion(self, path: Path) -> bool:
+        if not self.file_path:
+            return False
+        pair = resolve_globalb_pair_paths(self.file_path)
+        return path.resolve() in (pair.bun.resolve(), pair.lzc.resolve())
+
     def save_replace_source(self) -> None:
         """Save one edited payload to both GLOBALB.BUN and GLOBALB.LZC.
 
@@ -1704,6 +1732,7 @@ class GlobalBEditorFrame(ttk.Frame):
             messagebox.showwarning("No source", "Open GLOBALB first.")
             return
         try:
+            self.refresh_saved_pair()
             if not self._confirm_external_source_save():
                 return
             if self.current_index is not None and not self.apply_current_edits():
@@ -1719,6 +1748,7 @@ class GlobalBEditorFrame(ttk.Frame):
         data_snapshot = bytes(self.data)
         opened_path = Path(self.file_path)
         paths = resolve_globalb_pair_paths(opened_path)
+        expected = self.loaded_revision
 
         if not paths.lzc.exists():
             raise RuntimeError(
@@ -1737,15 +1767,18 @@ class GlobalBEditorFrame(ttk.Frame):
 
         def worker():
             try:
-                report = save_synchronized_globalb_pair(data_snapshot, opened_path)
+                report = save_synchronized_globalb_pair(
+                    data_snapshot, opened_path, expected_revision=expected
+                )
                 self.log("GLOBALB pair save passed.")
                 self.log(f"  BUN SHA256:          {report.bun_sha256}")
                 self.log(f"  LZC file SHA256:     {report.lzc_file_sha256}")
                 self.log(f"  LZC unpacked SHA256: {report.lzc_unpacked_sha256}")
                 self.log("  BUN and decompressed LZC are byte-identical.")
                 def mark_saved():
-                    if self.file_path == opened_path and bytes(self.data) == data_snapshot:
-                        self.dirty = False
+                    if self.file_path == opened_path:
+                        self.loaded_revision = (report.bun_sha256, report.lzc_file_sha256)
+                        self.dirty = bytes(self.data) != data_snapshot
                         self._update_edit_state()
                 self.after(0, mark_saved)
                 if self.on_saved:
@@ -1856,6 +1889,9 @@ class GlobalBEditorFrame(ttk.Frame):
         if not out:
             return
         out_path = Path(out)
+        if self._is_loaded_companion(out_path):
+            self.save_replace_source()
+            return
         data_bytes = bytes(self.data)
         backup = out_path.with_suffix(out_path.suffix + ".bak")
         if out_path.exists() and not backup.exists():
@@ -1884,6 +1920,9 @@ class GlobalBEditorFrame(ttk.Frame):
         )
         if out:
             out_path = Path(out)
+            if self._is_loaded_companion(out_path):
+                self.save_replace_source()
+                return
             try:
                 if out_path.suffix.upper() == ".LZC":
                     if self.current_index is not None and not self.apply_current_edits():
@@ -3784,6 +3823,8 @@ class WorkbenchApp(DirectWorkbench, tk.Tk):
         if not HAS_SLUS_CATALOG:
             for idx in (1, 2, 3):
                 mods_menu.entryconfigure(idx, state="disabled")
+        mods_menu.add_separator()
+        mods_menu.add_command(label="Build BMW M5 NFS Edition test ISO…", command=self.export_m5_trial)
         menubar.add_cascade(label="Mods", menu=mods_menu)
 
         patches_menu = tk.Menu(menubar, tearoff=False)
@@ -5537,6 +5578,29 @@ class WorkbenchApp(DirectWorkbench, tk.Tk):
         except Exception as exc:
             messagebox.showerror("Import a Patch", str(exc))
 
+    def _before_traffic_write(self, workspace: Path) -> None:
+        if workspace != self.workspace or self.saving_iso:
+            raise RuntimeError("The workspace changed or the ISO is being saved. Reopen Game Patches.")
+        editor = self.globalb_editor
+        if editor.pair_saving:
+            raise RuntimeError("Wait for Save / Sync to finish before patching.")
+        if editor.file_path and editor._is_active_workspace_source(editor.file_path):
+            if editor.dirty or editor.fields_dirty:
+                raise RuntimeError("Save your car edits with Save / Sync BUN + LZC before patching.")
+        if self.car_geometry.modified_wheel_records:
+            raise RuntimeError("Save or discard pending wheel edits before patching.")
+
+    def _after_traffic_write(self) -> None:
+        self.refresh_supported_files()
+        editor = self.globalb_editor
+        if editor.file_path and editor._is_active_workspace_source(editor.file_path):
+            editor.refresh_saved_pair()
+        wheels = self.car_geometry
+        if wheels.globalb_path and not wheels.modified_wheel_records:
+            wheels.loaded_globalb_path = None
+            wheels.load_selected_wheel_record(show_errors=False)
+        self.hint.set("Workspace updated. Stop PCSX2 and press Save ISO to update the game copy.")
+
     def open_traffic_unlocker(self, initial_tab: str = "patch") -> None:
         try:
             if self.direct and initial_tab != "cheats":
@@ -5547,7 +5611,8 @@ class WorkbenchApp(DirectWorkbench, tk.Tk):
                 self,
                 get_workspace=lambda: self.workspace,
                 log=self.log,
-                on_applied=self.refresh_supported_files,
+                on_applied=self._after_traffic_write,
+                before_write=self._before_traffic_write,
                 initial_tab=initial_tab,
             )
             dialog.focus_set()

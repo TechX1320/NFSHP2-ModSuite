@@ -8,6 +8,8 @@ preserved byte-for-byte.
 """
 from __future__ import annotations
 
+from globalb_pair import pair_revision, save_synchronized_globalb_pair
+
 import csv
 import hashlib
 import json
@@ -867,7 +869,17 @@ class CarGeometryExplorerFrame(ttk.Frame if ttk else object):
                 1 for a, b in zip(self.globalb_data, self.original_globalb_data or b"") if a != b
             )
             saved_lzc: Optional[bytes] = None
-            if self.globalb_path.suffix.upper() == ".LZC":
+            if (self.globalb_path.stem.upper() == "GLOBALB"
+                    and self.globalb_path.with_suffix(".BUN").is_file()
+                    and self.globalb_path.with_suffix(".LZC").is_file()):
+                revision = pair_revision(self.globalb_path)
+                bun = self.globalb_path.with_suffix(".BUN").read_bytes()
+                lzc = self.globalb_path.with_suffix(".LZC").read_bytes()
+                if bun != self.original_globalb_data or decompress_lzc_bytes(lzc) != bun:
+                    raise RuntimeError("GLOBALB changed since wheel data was loaded. Reopen the car before saving.")
+                save_synchronized_globalb_pair(self.globalb_data, self.globalb_path, expected_revision=revision)
+                saved_lzc = self.globalb_path.with_suffix(".LZC").read_bytes()
+            elif self.globalb_path.suffix.upper() == ".LZC":
                 if self.original_globalb_lzc is None:
                     raise RuntimeError("The original GLOBALB.LZC template is unavailable.")
                 saved_lzc = build_lzc_bytes(

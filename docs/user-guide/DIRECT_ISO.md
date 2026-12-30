@@ -1,4 +1,4 @@
-# Direct ISO testing • v0.14.0-beta.1
+# Direct ISO testing • v0.14.0-beta.2
 
 Use an untouched NTSC-U HP2 PS2 image (SLUS-20362). Test on a separate working copy. Keep a backup. This branch has been exercised with synthetic disc layouts and real asset pairs, and still needs retail-disc testing.
 
@@ -11,6 +11,21 @@ Use an untouched NTSC-U HP2 PS2 image (SLUS-20362). Test on a separate working c
 5. Shut down emulation in PCSX2. Press **Ctrl+S**. Choose a new name such as HP2-test.iso and allow space for a full image. Verify the output path in **Log**. Boot that exact file in PCSX2 from a cold start, avoiding save states. Check the car selector, start a race and compare first gear.
 6. Stop emulation, change the ratio again, sync the pair and press **Ctrl+S**. Look for **Incremental** and a byte count. If files need more sectors, **Resized** builds a fresh image instead. **Ctrl+Shift+S** chooses another output.
 7. Exit the tool, relaunch and reopen the **original**. Confirm the edited value persisted. Restore the original ratio, sync and save. Recompression can change compressed bytes even when the decoded data is stock.
+
+## Traffic unlock and quick save
+
+1. Close the old tool and start this version with the same test launcher. Reopen the original source ISO you used for editing. This resumes the same cache. Verify your tuning in Car data.
+2. To inspect an existing output, use **Mods → Game Patches / Traffic Unlocks → Check saved ISO…** and pick that image. This reads the image directly. An older build could leave the executable patched while a later Car data sync restored stock traffic records.
+3. Finish pending car edits with **Save / Sync BUN + LZC**. Wait for the save to complete. In Game Patches, enable the 15 traffic vehicles and the required executable patch. The latter disables visible car deformation. Click **Apply selected options**. The checkboxes choose operations. The table shows the workspace state.
+4. Close the dialog, stop PCSX2 and use **Ctrl+S**. No additional car sync is required. A later sync should also preserve the patch. Expect **Traffic 60/60** and **SLUS 8/8**. The check reads both GLOBALB copies and the executable from the output. A new output or resized archive may require a full copy.
+5. Use **Check saved ISO…** again to confirm the exact file. Cold boot it and check for traffic vehicles in the car selector. If traffic is missing, record the two counts, the game mode and whether the BMW tune persisted. Avoid restoring pre-patch backups when diagnosing this problem. Those snapshots may predate later tuning.
+
+## BMW M5 NFS Edition experiment
+
+1. Save your normal edits first. Choose **Mods → Build BMW M5 NFS Edition test ISO…** and give it a new name. The test includes the saved workspace changes. It keeps the normal cache, existing output and Ctrl+S target intact. Allow space for another ISO.
+2. This adds **BMWM5HP** as record 65 and one Imola Red paint entry. It shares the M5 model and uses 110% of your saved M5 power curve. A uniform +20% tune therefore yields +32% compared to stock. The export preserves all 64 existing records and their paints. It refuses unsupported layouts and repeat additions.
+3. The new car uses the HP marker and starter eligibility 0. The exporter verifies both settings inside the ISO. Menu support, new-profile availability and save compatibility remain experimental. The game could ignore the new ID or crash. Use a separate memory card and a fresh profile. Do not use your regular save.
+4. Cold boot the test ISO. Before completing any events, check the car selector for both the standard M5 and a second red M5. Check whether the second one is selectable, loads a race and returns to the menu. If missing, locked, mislabeled or unstable, record the exact screen and export the ISO index report. Revert by booting the regular ISO with its original memory card.
 
 ## What to check
 

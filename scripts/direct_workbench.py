@@ -7,6 +7,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from app_paths import WORKSPACE_DIR
 from direct_iso import DirectISO, SLUS
+from traffic_verify import verify_saved_traffic
 
 
 class DirectWorkbench:
@@ -151,7 +152,20 @@ class DirectWorkbench:
         except Exception as exc:
             messagebox.showerror("Could not compare files", str(exc))
 
-    def _save_direct(self, save_as):
+    def export_m5_trial(self):
+        if not self.direct:
+            messagebox.showinfo("Direct ISO required", "Use Open ISO with an original NTSC-U image first.")
+            return
+        if messagebox.askokcancel(
+                "Experimental • BMW M5 NFS Edition",
+                "Create a separate 65-car ISO using your saved changes?\n\n"
+                "BMWM5HP shares the M5 model, uses Imola Red and adds 10% to the saved M5 power curve. "
+                "Only the new car gets the starter setting. All existing records stay intact.\n\n"
+                "The game may ignore the extra slot or crash. Test with a disposable memory card. "
+                "Your regular Ctrl+S target stays unchanged."):
+            self._save_direct(True, experiment=True)
+
+    def _save_direct(self, save_as, *, experiment=False):
         if self.saving_iso:
             return
         disc = self.direct
@@ -163,7 +177,17 @@ class DirectWorkbench:
         saved = outputs.get(disc.key)
         try:
             reuse = bool(not save_as and saved and disc.can_update(Path(saved)))
-            output = Path(saved) if reuse else self._select_iso_output_path()
+            if experiment:
+                name = filedialog.asksaveasfilename(
+                    parent=self, title="New experimental image", initialdir=str(disc.source.parent),
+                    defaultextension=".iso", initialfile="HP2-M5HP-test.iso", filetypes=[("ISO", "*.iso")])
+                if not name:
+                    return
+                output = Path(name)
+                if output.exists():
+                    raise ValueError("Use a new filename to protect your regular ISO.")
+            else:
+                output = Path(saved) if reuse else self._select_iso_output_path()
             if not output:
                 return
         except Exception as exc:
@@ -185,7 +209,7 @@ class DirectWorkbench:
         wait.update_idletasks()
         wait.grab_set()
 
-        def finish(result=None, error=None):
+        def finish(result=None, error=None, traffic=None):
             self.saving_iso = False
             wait.destroy()
             self.iso_save.configure(state="normal")
@@ -194,21 +218,43 @@ class DirectWorkbench:
                 self.hint.set("Save failed. Check the log before retrying.")
                 messagebox.showerror("Could not save ISO", error)
                 return
+            if experiment:
+                self.stop_busy("M5 test exported")
+                self.hint.set(f"65 records verified in {output.name} • Regular Save ISO target unchanged")
+                messagebox.showinfo("M5 test image created",
+                                    f"{output}\n\nVerified BMWM5HP as record 65 with starter eligibility. "
+                                    "Cold boot with a fresh profile and look for the red M5 before racing. "
+                                    "In-game availability is unconfirmed.")
+                return
             outputs[disc.key] = str(output)
             self.save_settings()
             self.stop_busy("Verified")
-            self.hint.set(f"{result.mode}   •   {result.written:,} bytes written   •   {output}")
-            if not reuse:
-                messagebox.showinfo("ISO verified", f"{result.mode}\n{output}\n\n"
+            summary = f"{result.mode}   •   {result.written:,} bytes written   •   {output}"
+            if traffic:
+                summary = f"{traffic.summary}   •   {result.mode}   •   {output.name}"
+            self.hint.set(summary)
+            if traffic and not traffic.ready and any(
+                    traffic.counts[key]["patched"] for key in ("traffic_core", "slus_runtime")):
+                messagebox.showwarning("ISO saved with incomplete traffic unlock", traffic.detail())
+            elif not reuse:
+                messagebox.showinfo("ISO verified", f"{result.mode}\n{output}\n{traffic.summary if traffic else ''}\n"
                                     "Boot this copy in PCSX2. Ctrl+S will reuse it while it remains unchanged.")
 
         def work():
             try:
+                if experiment:
+                    from m5_edition import build_m5_trial
+                    result = build_m5_trial(disc, output, self.log)
+                    self.post_ui(lambda: finish(result=result))
+                    return
                 result = disc.build(output, log=self.log, overwrite=not reuse)
+                traffic = verify_saved_traffic(disc, output)
+                if traffic:
+                    self.log("Saved ISO read-back • " + traffic.detail())
             except Exception as exc:
                 self.log(f"ISO save failed: {exc}")
                 self.post_ui(lambda error=str(exc): finish(error=error))
             else:
-                self.post_ui(lambda: finish(result=result))
+                self.post_ui(lambda: finish(result=result, traffic=traffic))
 
         threading.Thread(target=work, daemon=False).start()

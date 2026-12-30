@@ -45,7 +45,7 @@ else:
 
 try:
     import tkinter as tk
-    from tkinter import messagebox, ttk
+    from tkinter import filedialog, messagebox, ttk
 except Exception:  # pragma: no cover
     tk = None
     messagebox = None
@@ -619,8 +619,7 @@ def apply_globalb_lzc_groups(path: Path, groups: Sequence[str]) -> Tuple[int, Li
     )
     return changed, messages
 
-def apply_slus_patch(path: Path) -> Tuple[int, List[str]]:
-    raw = path.read_bytes()
+def _prepare_slus(raw: bytes) -> Tuple[bytes, int, List[str]]:
     data = bytearray(raw)
     changed = 0
     conflicts: List[str] = []
@@ -639,11 +638,35 @@ def apply_slus_patch(path: Path) -> Tuple[int, List[str]]:
             changed += sum(a != b for a, b in zip(current, op.patched))
     if conflicts:
         raise RuntimeError("Executable patch validation failed; no SLUS changes were written:\n\n" + "\n".join(conflicts))
-    _ensure_backups(path)
-    path.write_bytes(data)
-    if path.read_bytes() != bytes(data):
-        raise RuntimeError("SLUS_203.62 verification failed after writing.")
-    return changed, [f"SLUS runtime patch: {len(_slus_patches())} mapped range(s)"]
+    return bytes(data), changed, [f"SLUS runtime patch: {len(_slus_patches())} mapped range(s)"]
+
+
+def _commit_traffic(updates):
+    """Validate every baseline first and restore this session's bytes on failure."""
+    from direct_iso import _atomic
+    for path, (before, after) in updates.items():
+        if path.read_bytes() != before:
+            raise RuntimeError(f"{path.name} changed during patching. Refresh and try again.")
+        _ensure_backups(path)
+    written = []
+    try:
+        for path, (before, after) in updates.items():
+            if before != after:
+                _atomic(path, after)
+                written.append(path)
+            if path.read_bytes() != after:
+                raise RuntimeError(f"Read-back failed for {path.name}.")
+    except Exception:
+        for path in reversed(written):
+            _atomic(path, updates[path][0])
+        raise
+
+
+def apply_slus_patch(path: Path) -> Tuple[int, List[str]]:
+    raw = path.read_bytes()
+    payload, changed, notes = _prepare_slus(raw)
+    _commit_traffic({path: (raw, payload)})
+    return changed, notes
 
 
 def find_workspace_files(workspace: Path) -> Tuple[Path, Path, Optional[Path]]:
@@ -686,59 +709,33 @@ def apply_selected_options(
     slus_changed = 0
     notes: List[str] = []
 
-    # Validate and build both database copies before writing either one. This
-    # avoids a half-patched workspace if one copy has unexpected bytes.
-    if globalb_groups:
-        bun_patched, bun_count, bun_notes = _patch_globalb_data(
-            globalb_path.read_bytes(), globalb_groups, source_label="GLOBALB.BUN"
-        )
-        lzc_template = globalb_lzc_path.read_bytes()
-        lzc_unpacked = decompress_lzc_bytes(lzc_template)
-        lzc_patched, lzc_count, lzc_notes = _patch_globalb_data(
-            lzc_unpacked, globalb_groups, source_label="GLOBALB.LZC"
-        )
-        lzc_rebuilt = build_lzc_bytes(
-            lzc_patched,
-            template=lzc_template,
-            preserve_template_size=True,
-        )
-        if len(lzc_rebuilt) != len(lzc_template):
-            raise RuntimeError(
-                f"GLOBALB.LZC rebuilt to {len(lzc_rebuilt):,} bytes; expected "
-                f"{len(lzc_template):,}."
-            )
-        if decompress_lzc_bytes(lzc_rebuilt) != lzc_patched:
-            raise RuntimeError("GLOBALB.LZC round-trip verification failed; nothing was written.")
-
-        _ensure_backups(globalb_path)
-        _ensure_backups(globalb_lzc_path)
-        globalb_path.write_bytes(bun_patched)
-        globalb_lzc_path.write_bytes(lzc_rebuilt)
-        if globalb_path.read_bytes() != bun_patched:
-            raise RuntimeError("GLOBALB.BUN verification failed after writing.")
-        saved_lzc = globalb_lzc_path.read_bytes()
-        if saved_lzc != lzc_rebuilt or decompress_lzc_bytes(saved_lzc) != lzc_patched:
-            raise RuntimeError("GLOBALB.LZC verification failed after writing.")
-
-        globalb_changed = bun_count
-        lzc_changed = lzc_count
-        notes.extend(bun_notes)
-        notes.extend(lzc_notes)
-        header = parse_lzc_header(saved_lzc)
-        notes.append(
-            f"GLOBALB.LZC rebuilt: packed={header.packed_size:,}, "
-            f"slot={header.file_size:,}, padding={header.padding_size:,}"
-        )
-        log(f"Traffic patcher wrote GLOBALB.BUN: {globalb_changed} byte(s) changed.")
-        log(f"Traffic patcher wrote GLOBALB.LZC: {lzc_changed} unpacked byte(s) changed.")
-
+    updates = {}
     if "slus_runtime" in selected_set:
-        if slus_path is None:
-            raise RuntimeError("SLUS_203.62 was not found. Run Extract ISO archives first.")
-        slus_changed, slus_notes = apply_slus_patch(slus_path)
+        if not slus_path:
+            raise RuntimeError("Missing SLUS_203.62. Open the NTSC-U ISO first.")
+        exe = slus_path.read_bytes()
+        patched_exe, slus_changed, slus_notes = _prepare_slus(exe)
+        updates[slus_path] = (exe, patched_exe)
         notes.extend(slus_notes)
-        log(f"Traffic patcher wrote SLUS_203.62: {slus_changed} byte(s) changed.")
 
+    if globalb_groups:
+        bun = globalb_path.read_bytes()
+        lzc = globalb_lzc_path.read_bytes()
+        if bun != decompress_lzc_bytes(lzc):
+            raise RuntimeError("GLOBALB.BUN and GLOBALB.LZC disagree. Synchronize them before patching.")
+        patched, globalb_changed, bun_notes = _patch_globalb_data(
+            bun, globalb_groups, source_label="GLOBALB"
+        )
+        lzc_changed = globalb_changed
+        rebuilt = build_lzc_bytes(patched, template=lzc) if globalb_changed else lzc
+        if decompress_lzc_bytes(rebuilt) != patched:
+            raise RuntimeError("Traffic GLOBALB pair failed verification.")
+        updates[globalb_path] = (bun, patched)
+        updates[globalb_lzc_path] = (lzc, rebuilt)
+        notes.extend(bun_notes)
+
+    _commit_traffic(updates)
+    log(f"Traffic workspace saved: {globalb_changed} GLOBALB bytes, {slus_changed} SLUS bytes changed.")
     report_dir = workspace / "build" / "TRAFFIC_PATCH"
     report_dir.mkdir(parents=True, exist_ok=True)
     report_path = report_dir / "TRAFFIC_PATCH_REPORT.txt"
@@ -879,6 +876,7 @@ class TrafficUnlockerDialog(tk.Toplevel if tk else object):
         log: Callable[[str], None],
         on_applied: Optional[Callable[[], None]] = None,
         initial_tab: str = "patch",
+        before_write: Optional[Callable[[Path], None]] = None,
     ):
         if tk is None:  # pragma: no cover
             raise RuntimeError("Tkinter is unavailable")
@@ -888,6 +886,8 @@ class TrafficUnlockerDialog(tk.Toplevel if tk else object):
         self.minsize(940, 700)
         self.transient(master)
         self.get_workspace = get_workspace
+        self.bound_workspace = get_workspace()
+        self.before_write = before_write
         self.log = log
         self.on_applied = on_applied
         self.initial_tab = initial_tab
@@ -927,7 +927,37 @@ class TrafficUnlockerDialog(tk.Toplevel if tk else object):
         ws = self.get_workspace()
         if ws is None:
             raise RuntimeError("Open an ISO/workspace first.")
+        if ws != self.bound_workspace:
+            raise RuntimeError("Active workspace changed. Close and reopen Game Patches.")
         return Path(ws)
+
+    def _write_target(self):
+        ws = self._workspace()
+        if self.before_write:
+            self.before_write(ws)
+        return ws
+
+    def verify_iso(self):
+        from traffic_verify import verify_image
+        disc = getattr(self.master, "direct", None)
+        saved = self.master.settings.get("direct_outputs", {}).get(disc.key) if disc else None
+        if not saved:
+            saved = self.master.settings.get("last_iso_output")
+        options = {}
+        if saved:
+            options.update(initialdir=str(Path(saved).parent), initialfile=Path(saved).name)
+        path = filedialog.askopenfilename(parent=self, title="Check traffic in a saved ISO",
+                                          filetypes=[("Disc image", "*.iso")], **options)
+        if not path:
+            return
+        try:
+            check = verify_image(Path(path), names=disc.files if disc else ())
+            self.log("Traffic read-back • " + check.detail())
+            show = messagebox.showinfo if check.ready else messagebox.showwarning
+            show("Saved ISO • traffic data present" if check.ready else "Saved ISO • traffic unlock incomplete",
+                 check.detail(), parent=self)
+        except Exception as exc:
+            messagebox.showerror("Could not verify saved ISO", str(exc), parent=self)
 
     def _build_ui(self) -> None:
         self.columnconfigure(0, weight=1)
@@ -965,8 +995,8 @@ class TrafficUnlockerDialog(tk.Toplevel if tk else object):
         patch_tab.rowconfigure(2, weight=1)
         ttk.Label(
             patch_tab,
-            text="Applies semantic file-level patches reconstructed from the public traffic-car XDELTA. "
-                 "Unchecked options are left unchanged; Apply does not automatically revert them.",
+            text="Apply updates the workspace. Close this window and use Save ISO. "
+                 "Check saved ISO reads the actual game image. Unchecked options stay unchanged.",
             justify="left",
             wraplength=780,
         ).grid(row=0, column=0, sticky="ew", pady=(0, 8))
@@ -983,7 +1013,7 @@ class TrafficUnlockerDialog(tk.Toplevel if tk else object):
                 row=1, column=0, sticky="ew", padx=(24, 0)
             )
 
-        status_box = ttk.LabelFrame(patch_tab, text="Current workspace status", padding=6)
+        status_box = ttk.LabelFrame(patch_tab, text="Workspace • checkboxes choose what to apply", padding=6)
         status_box.grid(row=2, column=0, sticky="nsew", pady=(8, 0))
         status_box.columnconfigure(0, weight=1)
         status_box.rowconfigure(1, weight=1)
@@ -1001,8 +1031,9 @@ class TrafficUnlockerDialog(tk.Toplevel if tk else object):
 
         actions = ttk.Frame(patch_tab)
         actions.grid(row=3, column=0, sticky="ew", pady=(8, 0))
-        ttk.Button(actions, text="Analyze", command=self.analyze).pack(side="left")
+        ttk.Button(actions, text="Refresh status", command=self.analyze).pack(side="left")
         ttk.Button(actions, text="Apply selected options", command=self.apply).pack(side="left", padx=6)
+        ttk.Button(actions, text="Check saved ISO…", command=self.verify_iso).pack(side="left", padx=(0, 6))
         ttk.Button(actions, text="Restore pre-patch backups", command=self.restore).pack(side="left")
         ttk.Button(actions, text="Close", command=self.destroy).pack(side="right")
 
@@ -1695,11 +1726,8 @@ class TrafficUnlockerDialog(tk.Toplevel if tk else object):
                         f"{bun_result['conflict']}/{lzc_result['conflict']}",
                     )
                 self.status_tree.insert("", "end", iid=key, text=label, values=values)
-            self.status_var.set(
-                f"GLOBALB.BUN: {globalb}\nGLOBALB.LZC: {globalb_lzc}\n"
-                f"SLUS_203.62: {slus or '(missing - run Extract ISO archives)'}\n"
-                f"BUN SHA256: {_sha256_file(globalb)}\nLZC SHA256: {_sha256_file(globalb_lzc)}"
-            )
+            pair_status = "BUN and LZC match" if bun_data == lzc_data else "WARNING: BUN and LZC differ"
+            self.status_var.set(f"{ws.name}   •   {pair_status}   •   Executable: {result['status']}")
         except Exception as exc:
             self.status_var.set(str(exc))
 
@@ -1721,17 +1749,18 @@ class TrafficUnlockerDialog(tk.Toplevel if tk else object):
         if not messagebox.askyesno("Apply traffic patches", warning, parent=self):
             return
         try:
-            result = apply_selected_options(self._workspace(), selected, self.log)
+            result = apply_selected_options(self._write_target(), selected, self.log)
             if self.on_applied:
                 self.on_applied()
             self.analyze()
             messagebox.showinfo(
-                "Traffic patches applied",
+                "Workspace patched • Save ISO next",
                 f"GLOBALB.BUN bytes changed: {result.globalb_changed_bytes}\n"
                 f"GLOBALB.LZC unpacked bytes changed: {result.globalb_lzc_changed_bytes}\n"
                 f"SLUS bytes changed: {result.slus_changed_bytes}\n\n"
                 f"Report:\n{result.report_path}\n\n"
-                "Next: Create ISO and verify all three files in the final ISO report.",
+                "Close this window, stop PCSX2 and press Ctrl+S (Save ISO). "
+                "The patch is already saved in the workspace. No extra Car data sync is needed.",
                 parent=self,
             )
         except Exception as exc:
@@ -1745,7 +1774,7 @@ class TrafficUnlockerDialog(tk.Toplevel if tk else object):
         ):
             return
         try:
-            restored = restore_traffic_backups(self._workspace(), self.log)
+            restored = restore_traffic_backups(self._write_target(), self.log)
             if self.on_applied:
                 self.on_applied()
             self.analyze()

@@ -208,9 +208,12 @@ def save_texture_source(document: TextureSourceDocument, pack_bytes: bytes) -> T
     if document.is_bundle_pair:
         assert document.bun_path and document.lzc_path
         bun_path, lzc_path = document.bun_path, document.lzc_path
+        lzc_old = lzc_path.read_bytes()
+        if (bun_path.read_bytes() != document.decoded_bytes
+                or decompress_lzc_bytes(lzc_old) != document.decoded_bytes):
+            raise RuntimeError("The bundle changed since the texture was opened. Reopen it before saving.")
         _backup(bun_path)
         _backup(lzc_path)
-        lzc_old = lzc_path.read_bytes()
         # Prefer the original slot when compression still fits; build_lzc_bytes
         # naturally grows when the new stream exceeds the old padded length.
         lzc_new = build_lzc_bytes(

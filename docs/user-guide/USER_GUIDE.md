@@ -1,4 +1,4 @@
-# NFS HP2 PS2 Mod Suite v0.14.0-beta.1 — User Guide
+# NFS HP2 PS2 Mod Suite v0.14.0-beta.2 — User Guide
 
 This guide is also available inside the application from **Help → Mod Suite Guide**.
 

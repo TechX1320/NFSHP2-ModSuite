@@ -93,10 +93,10 @@ class BuildResult:
     output: Path
 
 
-class DirectISO:
-    """Only materialized files are eligible for editing. All offsets come from the ISO."""
+class ISOIndex:
+    """Read an image independently of the editing cache, including after relocation."""
 
-    def __init__(self, source: Path, home: Path, extra_names=()):
+    def __init__(self, source: Path, names=()):
         self.source = source.resolve(strict=True)
         self.stamp = _stamp(self.source)
         with PrimaryIso9660(self.source) as iso:
@@ -131,11 +131,51 @@ class DirectISO:
             if row.size:
                 self.by_hash[row.name_hash].append(row)
         self.key = _digest(json.dumps([str(self.source), self.stamp, _digest(self.index)]).encode())
+        self.files = {}
+        self._register(_candidates())
+        self._register(names)
+        self.check_source()
+
+    def _register(self, names):
+        reverse = {rows[0].name_hash: name for name, rows in self.files.items()}
+        for value in names:
+            path = str(value).strip().upper().replace("\\", "/").removeprefix("ZZDATA/")
+            # Never use directory components from an untrusted filename list verbatim.
+            if not re.fullmatch(r"[A-Z0-9_-]+(?:/[A-Z0-9_-]+)*\.(BIN|LZC|BUN|MSB)", path):
+                continue
+            if any(_reserved(piece) for piece in path.split("/")):
+                continue
+            key = nfs_filename_hash(normalize_archive_path(path))
+            if key in self.by_hash:
+                if reverse.setdefault(key, path) != path:
+                    raise ValueError(f"Ambiguous ZDIR name hash: {path} and {reverse[key]}")
+                self.files[path] = self.by_hash[key]
+
+    def check_source(self):
+        if self.stamp != _stamp(self.source):
+            raise RuntimeError("Source ISO changed during this session. Reopen the clean image.")
+
+    def original(self, name):
+        self.check_source()
+        with self.source.open("rb") as f:
+            if name == SLUS:
+                return _read(f, self.slus.offset, self.slus.size)
+            rows = self.files[name]
+            first = rows[0]
+            data = _read(f, self.data.offset + first.offset, first.size)
+            for row in rows[1:]:
+                if row.size != first.size or _read(f, self.data.offset + row.offset, row.size) != data:
+                    raise ValueError(f"Conflicting ZDIR mirrors for {name}. No unique source.")
+            return data
+
+class DirectISO(ISOIndex):
+    """Only materialized files are eligible for editing. All offsets come from the ISO."""
+
+    def __init__(self, source: Path, home: Path, extra_names=()):
+        super().__init__(source)
         self.workspace = home.resolve() / ("direct-" + self.key[:24])
         self.root = self.workspace / "zzdata_extracted" / "ZZDATA"
         self.root.mkdir(parents=True, exist_ok=True)
-        self.files = {}
-        self._register(_candidates())
         # GLOBALB contains the vehicle paths, including regional and traffic cars.
         cars = {"OPEL", "BMWM5", "DIABLO", "VAUXHALL"}
         for name in list(self.files):
@@ -168,25 +208,6 @@ class DirectISO:
             ],
         }
 
-    def _register(self, names):
-        reverse = {rows[0].name_hash: name for name, rows in self.files.items()}
-        for value in names:
-            path = str(value).strip().upper().replace("\\", "/").removeprefix("ZZDATA/")
-            # Never use directory components from an untrusted filename list verbatim.
-            if not re.fullmatch(r"[A-Z0-9_-]+(?:/[A-Z0-9_-]+)*\.(BIN|LZC|BUN|MSB)", path):
-                continue
-            if any(_reserved(piece) for piece in path.split("/")):
-                continue
-            key = nfs_filename_hash(normalize_archive_path(path))
-            if key in self.by_hash:
-                if reverse.setdefault(key, path) != path:
-                    raise ValueError(f"Ambiguous ZDIR name hash: {path} and {reverse[key]}")
-                self.files[path] = self.by_hash[key]
-
-    def check_source(self):
-        if self.stamp != _stamp(self.source):
-            raise RuntimeError("Source ISO changed during this session. Reopen the clean image.")
-
     def path(self, name):
         if name == SLUS and self.slus:
             path = self.workspace / "iso_archives" / SLUS
@@ -197,19 +218,6 @@ class DirectISO:
         if path.resolve() != path:
             raise ValueError(f"Linked cache path is unsafe: {path}")
         return path
-
-    def original(self, name):
-        self.check_source()
-        with self.source.open("rb") as f:
-            if name == SLUS:
-                return _read(f, self.slus.offset, self.slus.size)
-            rows = self.files[name]
-            first = rows[0]
-            data = _read(f, self.data.offset + first.offset, first.size)
-            for row in rows[1:]:
-                if row.size != first.size or _read(f, self.data.offset + row.offset, row.size) != data:
-                    raise ValueError(f"Conflicting ZDIR mirrors for {name}. No unique source.")
-            return data
 
     def companions(self, name):
         p = Path(name)
