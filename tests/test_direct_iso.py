@@ -261,7 +261,12 @@ def test_one_ratio_edit_preserves_other_float_precision_and_string_padding():
 @pytest.mark.skipif(not (os.getenv("RUN_TK_UI_TESTS") == "1" or
                          (os.name == "nt" and os.getenv("GITHUB_ACTIONS") == "true")),
                     reason="needs Tk display or hosted Windows runner")
-def test_windows_direct_editor_to_iso(tmp_path, monkeypatch):
+def test_windows_direct_editor_to_iso(tmp_path):
+    from tests.tk_smoke import run_scenario
+    run_scenario(_exercise_editor, tmp_path)
+
+
+def _exercise_editor(tmp_path, monkeypatch):
     """Run real Tk widgets, the editor worker and both build modes in isolated settings."""
     import main
     import direct_workbench

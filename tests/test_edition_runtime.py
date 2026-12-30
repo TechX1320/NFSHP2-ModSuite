@@ -207,20 +207,8 @@ def test_all_known_plans_with_optional_private_fixture():
                          (os.name == "nt" and os.getenv("GITHUB_ACTIONS") == "true")),
                     reason="needs Tk display or hosted Windows runner")
 def test_windows_wizard_defaults_and_submit(tmp_path):
-    # Use a fresh Tk process, like the launcher. Repeated Tk roots in a
-    # single Windows interpreter can fail to reload Tcl's init.tcl.
-    import subprocess
-    import sys
-    from tests.conftest import SUITE_ROOT
-    subprocess.run([sys.executable, "-c", """
-import sys
-from pathlib import Path
-import pytest
-import tests.conftest
-from tests.test_edition_runtime import _exercise_wizard
-with pytest.MonkeyPatch.context() as patch:
-    _exercise_wizard(Path(sys.argv[1]), patch)
-""", str(tmp_path)], cwd=SUITE_ROOT, check=True, timeout=60)
+    from tests.tk_smoke import run_scenario
+    run_scenario(_exercise_wizard, tmp_path)
 
 
 def _exercise_wizard(tmp_path, monkeypatch):

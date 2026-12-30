@@ -134,7 +134,12 @@ def test_failed_traffic_write_rolls_back_both_data_and_executable(tmp_path, monk
 @pytest.mark.skipif(not (os.getenv("RUN_TK_UI_TESTS") == "1" or
                          (os.name == "nt" and os.getenv("GITHUB_ACTIONS") == "true")),
                     reason="needs Tk display or hosted Windows runner")
-def test_windows_apply_after_traffic_then_quick_save(tmp_path, monkeypatch):
+def test_windows_apply_after_traffic_then_quick_save(tmp_path):
+    from tests.tk_smoke import run_scenario
+    run_scenario(_exercise_traffic, tmp_path)
+
+
+def _exercise_traffic(tmp_path, monkeypatch):
     import main
     import direct_workbench
     errors = []

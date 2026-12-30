@@ -127,7 +127,12 @@ def test_output_opened_as_source_explained_and_old_receipt_recovered(tmp_path):
 @pytest.mark.skipif(not (os.getenv("RUN_TK_UI_TESTS") == "1" or
                          (os.name == "nt" and os.getenv("GITHUB_ACTIONS") == "true")),
                     reason="needs Tk display or hosted Windows runner")
-def test_windows_export_and_save_prompt(tmp_path, monkeypatch):
+def test_windows_export_and_save_prompt(tmp_path):
+    from tests.tk_smoke import run_scenario
+    run_scenario(_exercise_export, tmp_path)
+
+
+def _exercise_export(tmp_path, monkeypatch):
     import main
     import direct_workbench
     from iso_export_ui import ExportDialog
