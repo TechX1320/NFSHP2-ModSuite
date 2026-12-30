@@ -1559,18 +1559,23 @@ class GlobalBEditorFrame(ttk.Frame):
         changed_fields: List[str] = []
         try:
             for spec in FIELD_SPECS:
-                value = self.vars[spec.key].get().strip()
+                displayed = self.vars[spec.key].get()
+                value = displayed.strip()
                 off = base + spec.rel_offset
 
                 if spec.kind == "str":
                     old_value = read_c_string(self.data, off, spec.max_len)
+                    if old_value == displayed:
+                        continue  # Preserve padding after the terminating NUL.
                     if old_value != value:
                         changed_fields.append(f"{spec.label}: {old_value!r} -> {value!r}")
                     write_c_string(self.data, off, spec.max_len, value)
                 elif spec.kind == "f32":
                     old_value = read_f32(self.data, off)
+                    if displayed == f"{old_value:.6g}":
+                        continue  # Display rounding must not alter other tuning fields.
                     new_value = float(value)
-                    if abs(old_value - new_value) > 0.00001:
+                    if old_value != new_value:
                         changed_fields.append(f"{spec.label}: {old_value:.6g} -> {new_value:.6g}")
                     write_f32(self.data, off, new_value)
                 elif spec.kind == "u32":
@@ -1589,7 +1594,7 @@ class GlobalBEditorFrame(ttk.Frame):
             after_record = bytes(self.data[base:base + RECORD_SIZE])
             record_diff = sum(1 for a, b in zip(before_record, after_record) if a != b)
 
-            if changed_fields:
+            if record_diff:
                 self.dirty = True
             self.fields_dirty = False
             self._update_edit_state()
@@ -1614,6 +1619,7 @@ class GlobalBEditorFrame(ttk.Frame):
                 self.log(f"Apply edits clicked for record offset 0x{old_offset:X}; no field value changes detected.")
             return True
         except Exception as exc:
+            self.data[base:base + RECORD_SIZE] = before_record
             messagebox.showerror("Apply edits failed", str(exc))
             return False
 

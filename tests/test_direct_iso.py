@@ -221,3 +221,100 @@ def test_bundle_editor_saves_both_companions(tmp_path):
     editor = SimpleNamespace(file_path=lzc, data=edited, log=print, on_saved=None)
     GenericBundleEditorFrame.save_replace_source(editor)
     assert raw.read_bytes() == decompress_lzc_bytes(lzc.read_bytes()) == edited
+
+
+def _synthetic_car():
+    import main
+    car = bytearray(main.RECORD_SIZE)
+    for offset, value in [(0, "OPEL"), (32, "OPEL"), (64, "CARS\\OPEL\\GEOMETRY.BIN"),
+                          (96, "CARS\\OPEL\\GEOMETRY.LZC"), (192, "Opel")]:
+        main.write_c_string(car, offset, 32, value)
+    car[19] = 77
+    main.write_f32(car, 0x298, 3.4)
+    main.write_f32(car, 0x29C, 2.12345678)
+    return car
+
+
+def test_one_ratio_edit_preserves_other_float_precision_and_string_padding():
+    from unittest.mock import MagicMock
+    import main
+    editor = MagicMock()
+    original = _synthetic_car()
+    editor.data = bytearray(original)
+    editor.records = main.detect_car_records(original)
+    editor.current_index = 0
+    editor.vars = {}
+    for spec in main.FIELD_SPECS:
+        var = editor.vars[spec.key] = MagicMock()
+        if spec.kind == "str":
+            var.get.return_value = main.read_c_string(original, spec.rel_offset, spec.max_len)
+        elif spec.kind == "f32":
+            var.get.return_value = f"{main.read_f32(original, spec.rel_offset):.6g}"
+        else:
+            var.get.return_value = "0"
+    editor.vars["gear_1"].get.return_value = "3.8"
+    assert main.GlobalBEditorFrame.apply_current_edits(editor)
+    main.write_f32(original, 0x298, 3.8)
+    assert editor.data == original
+
+
+@pytest.mark.skipif(not (os.getenv("RUN_TK_UI_TESTS") == "1" or
+                         (os.name == "nt" and os.getenv("GITHUB_ACTIONS") == "true")),
+                    reason="needs Tk display or hosted Windows runner")
+def test_windows_direct_editor_to_iso(tmp_path, monkeypatch):
+    """Run real Tk widgets, the editor worker and both build modes in isolated settings."""
+    import main
+    import direct_workbench
+    import time
+    errors = []
+    for method in ("showerror", "showwarning"):
+        monkeypatch.setattr(main.messagebox, method, lambda *args, **kwargs: errors.append(args))
+    monkeypatch.setattr(main.messagebox, "showinfo", lambda *args, **kwargs: None)
+    monkeypatch.setattr(main.WorkbenchApp, "load_settings", lambda self: {})
+    monkeypatch.setattr(main.WorkbenchApp, "save_settings", lambda self: None)
+    monkeypatch.setattr(direct_workbench, "WORKSPACE_DIR", tmp_path / "gui")
+    raw = bytes(_synthetic_car())
+    source = image(tmp_path / "clean.iso", [(RAW, raw), (COMP, build_lzc_bytes(raw))])
+    stock = source.read_bytes()
+    out = tmp_path / "working.iso"
+    monkeypatch.setattr(main.filedialog, "asksaveasfilename", lambda **kwargs: str(out))
+    app = main.WorkbenchApp()
+
+    def pump_until(condition):
+        deadline = time.monotonic() + 20
+        def poll():
+            if errors or condition() or time.monotonic() > deadline:
+                app.quit()
+            else:
+                app.after(25, poll)
+        app.after(25, poll)
+        app.mainloop()
+        assert not errors
+        assert condition(), app.log_lines[-5:]
+
+    try:
+        app.geometry("1366x768")
+        app.update()
+        app.open_iso(source)
+        app.update()
+        assert not errors
+        item = next(k for k, v in app.supported_tree_paths.items() if v[2].name == "GLOBALB.LZC")
+        app.supported_tree.selection_set(item)
+        app.open_selected_supported_file()
+        app.update()
+        assert not errors
+        editor = app.globalb_editor
+        assert editor.records[0].car_id == "OPEL"
+        for ratio in (3.8, 3.9):
+            editor.vars["gear_1"].set(str(ratio))
+            editor.save_replace_source()
+            pump_until(lambda: not editor.pair_saving and not editor.dirty)
+            app.iso_save.invoke()
+            pump_until(lambda: not app.saving_iso)
+            check = DirectISO(out, tmp_path / "check")
+            assert main.read_f32(check.original(RAW), 0x298) == pytest.approx(ratio)
+            assert check.original(RAW) == decompress_lzc_bytes(check.original(COMP))
+        assert "Incremental" in app.hint.get()
+        assert source.read_bytes() == stock
+    finally:
+        app.destroy()

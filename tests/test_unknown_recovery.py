@@ -137,7 +137,8 @@ def test_recovery_targets_nested_zzdata_archive_tree(tmp_path, monkeypatch):
     assert destination.read_bytes() == payload
     assert not (root / "CARS" / "TEST" / "GEOMETRY.BIN").exists()
     report = (root / "KNOWN_FILE_RECOVERY_REPORT.json").read_text(encoding="utf-8")
-    assert str(archive_root.resolve()) in report
+    import json
+    assert json.loads(report)["archive_content_root"] == str(archive_root.resolve())
 
 
 def test_direct_zzdata_root_layout_remains_supported(tmp_path, monkeypatch):
