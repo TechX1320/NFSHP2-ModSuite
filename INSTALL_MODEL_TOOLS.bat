@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0"
 set "RUNPY=python"
 where py >nul 2>nul && set "RUNPY=py -3"
-echo Installing the optional Underground 1 model tools for Python 3...
+echo Installing the optional model and paint tools for Python 3...
 %RUNPY% -m pip install "numpy>=1.24" "Pillow>=10"
 if errorlevel 1 (
   echo Installation failed. Check the Python installation and network connection.

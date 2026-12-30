@@ -4,7 +4,7 @@
 
 NFS HP2 PS2 Mod Suite is a Windows desktop application for researching and modifying the NTSC-U PlayStation 2 release of **Need for Speed: Hot Pursuit 2** (`SLUS-20362`). It opens the original image read-only, caches files on demand, and builds a separate modified ISO.
 
-**Test branch · v0.14.0-beta.5**  |  [Direct ISO test checklist](docs/user-guide/DIRECT_ISO.md)
+**Test branch · v0.14.0-beta.6**  |  [Direct ISO test checklist](docs/user-guide/DIRECT_ISO.md)
 
 ## What it includes
 
@@ -15,6 +15,7 @@ NFS HP2 PS2 Mod Suite is a Windows desktop application for researching and modif
 - GLOBALB car-data editing and traffic patch checks against the saved ISO
 - **Mods → NFS Edition wizard…** stages up to ten additional slots from the original 64 vehicles, including a preset for both missing BMW editions. Select paint and power per car.
 - **Mods → Add Underground 1 car…** imports a PC car ZIP or GEOMETRY.BIN into a new slot. Preview the compiled model, queue it and optionally add an HP twin. The template car stays intact.
+- **Mods → Add HP2 PC paint variant…** previews HP2 PC skin packs. Queue the M5 or Jaguar XKR with new colors or a patrol design in a separate road-car slot.
 - **Tools → Check / back up game save…** makes verified test copies or checks the structure and sum of an exported settings.db.
 - Optional race tests for the debug HUD and Super easy AI. Both default to off.
 - Championship and Hot Pursuit event tools
@@ -54,11 +55,13 @@ The test launcher keeps settings, logs and file caches in `%LOCALAPPDATA%\NFSHP2
 
 Use the original NTSC-U ISO as your project. **Apply to workspace** saves the staged roster like Game Patches. Continue tuning in Car data and use **Save ISO** when ready. The first model import grows the archive. Subsequent tuning can quick-save if the same files still fit their sectors.
 
-For PC Underground 1 visual imports, run **INSTALL_MODEL_TOOLS.bat** once to install NumPy and Pillow. No Underground installation or mod installer is needed. The converter uses stock body parts, wheel geometry where available and sampled vertex colors. Physics, sound, collision and menu references come from the HP2 template. Full texture and performance conversion are outside this beta.
+Run **INSTALL_MODEL_TOOLS.bat** once for either PC visual importer. Underground 1 imports use the stock assembly and source wheels when present, reduce the mesh to fit the target and map a 16-color PS2 skin onto it. New models receive private texture names, template shadows where available and generated menu labels. Physics, collision, sound and damage behavior start from the PS2 template. The software preview cannot validate PS2 lighting, menu lookups or memory limits.
+
+**Updating a beta 5 Skyline** — Open the same original ISO in the same test workspace and rebuild the ZIP using its existing ID and template. Choose **Queue visual update → Apply to workspace**, then **Save ISO As** for the first comparison. The slot and its tune stay intact. Saving the old import by itself will keep the old visuals.
 
 **Use a spare memory card.** Expanded rosters request their own save folder. A different slot list can start a separate profile. The two BMWs were tested in game on beta 4. New model loading, other roster combinations and save persistence need PCSX2 testing. Follow the [car and save checklist](docs/user-guide/DIRECT_ISO.md#nfs-edition-wizard).
 
-Thanks to **ZloiKILLER** for the [Python 0.16 model tools](https://github.com/ZloiKILLER/nfshp2-moddingtool/tree/38f1674d8121812901ddfb447d515fc1b2bd54f6). The PC parser, PS2 geometry and triangle-strip code in [scripts/u1bridge](scripts/u1bridge) adapt that work under its [MIT license](scripts/u1bridge/LICENSE). The stock assembly, reduction, preview and additive disc workflow are integrated here. The Skyline test package by Kol9n is user-supplied and is not redistributed.
+Thanks to **ZloiKILLER** for the [Python 0.16 model tools](https://github.com/ZloiKILLER/nfshp2-moddingtool/tree/38f1674d8121812901ddfb447d515fc1b2bd54f6). The PC parser, PS2 geometry and triangle-strip code in [scripts/u1bridge](scripts/u1bridge) adapt that work under its [MIT license](scripts/u1bridge/LICENSE). The stock assembly, reduction, preview and additive disc workflow are integrated here. The Skyline test package by **Kol9n** and [Extra Cops and Colors](https://nfsmods.xyz/mod/4370) by **maty** are user-supplied test inputs. Neither mod nor any retail assets are bundled.
 
 ## External tools
 

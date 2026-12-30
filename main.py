@@ -3829,6 +3829,7 @@ class WorkbenchApp(DirectWorkbench, tk.Tk):
         mods_menu.add_separator()
         mods_menu.add_command(label="NFS Edition wizard…", command=self.open_edition_wizard)
         mods_menu.add_command(label="Add Underground 1 car…", command=lambda: self.open_edition_wizard(import_model=True))
+        mods_menu.add_command(label="Add HP2 PC paint variant…", command=lambda: self.open_edition_wizard(import_model="paint"))
         menubar.add_cascade(label="Mods", menu=mods_menu)
 
         patches_menu = tk.Menu(menubar, tearoff=False)

@@ -110,6 +110,8 @@ def verify_workspace(disc, changes):
         raise ValueError("The saved selector and GLOBALB slot counts disagree.")
     if plan.bases and roster_code(rows, plan.bases) != plan.save_code:
         raise ValueError("The saved roster lacks its matching isolated save folder. Reapply the wizard.")
+    from car_art import verify
+    verify(disc, changes, rows)
     if SLUS in changes or files:
         _check_assets(rows, files, disc)
 
@@ -182,6 +184,12 @@ class Roster:
         self.path = disc.workspace / "roster.assets"
         self.previous[self.path] = self.path.read_bytes() if self.path.is_file() else None
         self.assets = read_assets(disc)
+        art = disc.workspace / "roster.art"
+        self.previous[art] = art.read_bytes() if art.is_file() else None
+        for name in ("CARS/TEXTURES.BIN", "FRONTEND/FRONTB.BUN", "FRONTEND/FRONTB.LZC"):
+            if name in disc.files:
+                path = disc.path(name)
+                self.previous[path] = path.read_bytes() if path.is_file() else None
         self.stock = [_text(row, 0).decode("ascii") for row in self.rows[:SLOT]]
         self.paints = [c for c in self.colors if _word(c, 0) < SLOT]
         if [_word(c, 0) for c in self.colors[len(self.paints):]] != list(range(SLOT, SLOT+n)):
@@ -206,9 +214,16 @@ class Roster:
                 raise ValueError("Unknown retained addition.")
             row = bytearray(self.rows[old])
             paint = self.colors[len(self.paints)+old-SLOT]
-            for name in names_for(_text(row, 32).decode("ascii")):
+            model = _text(row, 32).decode("ascii")
+            update = imports.get(model)
+            if update:
+                if (update.key != model or update.base != spec.base or row[0x544] != update.skin
+                        or not all(p in self.assets for p in names_for(model))):
+                    raise ValueError("Refresh needs the same imported model, template and skin.")
+                row[0xc0:0xe0] = update.make.encode("ascii").ljust(32, b"\0")
+            for i, name in enumerate(names_for(model)):
                 if name in self.assets:
-                    assets[name] = self.assets[name]
+                    assets[name] = (update.raw, update.packed)[i] if update else self.assets[name]
         else:
             if spec.skin not in self.skins(spec.base):
                 raise ValueError(f"Choose a valid paint for {spec.key}.")
@@ -289,5 +304,7 @@ class Roster:
                 raise ValueError("Expanded selector verification failed.")
         changes = {self.disc.path(self.raw): bun, self.disc.path(self.packed): lzc,
                    self.disc.path(SLUS): slus, self.path: _encode_assets(assets)}
+        from car_art import stage
+        changes.update(stage(self, rows, imports or {}))
         _commit(self.disc, {p: (self.previous[p], value) for p, value in changes.items()})
         return len(rows), menu_estimate(rows)

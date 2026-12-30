@@ -4,9 +4,9 @@ import re
 import struct
 import numpy as np
 from . import core, donor, model
+from .surface import Atlas, bind_skins
 
 GLASS = {0x834B8017, 0x7B220DDF, 0x1B0763A0, 0xE7E4EF49, 0x4CDEBFCA, 0x60F8B13C, 0x0AB88F5D}
-GREY = core.bhash("GREYMAP")
 
 
 def _stock(parts):
@@ -47,35 +47,6 @@ def _triangles(part, mat):
     if len(mat.indices) % 3 or len(mat.indices) and int(mat.indices.max()) >= len(part.pos):
         raise ValueError(f"Invalid triangle indices in {part.name}.")
     return mat.indices.reshape(-1, 3)
-
-
-def _colors(name, p, mat, textures, paint, wheel):
-    n, h = p.name.upper(), mat.texture
-    uv = p.uv if p.uv is not None else np.zeros((len(p.pos), 2))
-    if not np.isfinite(uv).all():
-        raise ValueError(f"{n} contains non-finite texture coordinates.")
-    glass = h in GLASS and "LIGHT" not in n
-    if glass:
-        rgb = (50, 66, 81)
-    elif h == core.bhash(name+"_SKIN1"):
-        rgb = paint
-    elif h in textures:
-        img = textures[h]
-        y, x = img.shape[:2]
-        rgb = img[(uv[:, 1] % 1 * y).astype(int) % y, (uv[:, 0] % 1 * x).astype(int) % x, :3]
-    elif "BRAKELIGHT" in n:
-        rgb = (180, 24, 30)
-    elif "HEADLIGHT" in n:
-        rgb = (195, 214, 224)
-    elif wheel:
-        radius = np.linalg.norm(p.pos[:, [0, 2]], axis=1)
-        rgb = np.where((radius > radius.max() * .77)[:, None], [26, 27, 29], [158, 163, 170])
-    elif h == core.bhash("CARBOTTOM"):
-        rgb = (25, 27, 31)
-    else:
-        rgb = (77, 81, 86)
-    shade = np.clip(p.colour[:, :3], .20, 1) if p.colour is not None else np.ones((len(p.pos), 3))
-    return np.clip(shade * np.asarray(rgb) / 255, 0, 1)
 
 
 def _planes(groups):
@@ -176,18 +147,23 @@ def _collapse(pos, rgb, faces, clusters):
     return verts, mean(rgb[ids]), tris
 
 
-def _mesh(groups, target, solid, cache):
+def _mesh(groups, target, solid, cache, skin):
     mesh, faces = model.ObjMesh(), []
-    light = solid.light_materials.index(core.bhash("CARSKIN")) if core.bhash("CARSKIN") in solid.light_materials else -1
-    label = model.material_name("GREYMAP", 0x4180, light, True)
+    light = solid.light_materials.index(core.bhash("CARSKIN")) if core.bhash("CARSKIN") in solid.light_materials else (0 if solid.light_materials else -1)
+    label = model.material_name(f"H{core.bhash(skin):08X}", 0x4180, light, True)
     for xyz, colors, tri in _reduce(groups, target, cache):
         if not len(tri):
             continue
         start = len(mesh.v)
         mesh.v.extend(map(tuple, xyz.astype(np.float32)))
-        mesh.vc.extend(map(tuple, colors))
-        mesh.vt.extend([(.5, .5)]*len(xyz))
-        faces.extend((label, tuple((int(k)+start, int(k)+start, None) for k in row)) for row in tri)
+        mesh.vc.extend(map(tuple, colors[:, :3]))
+        mesh.vt.extend((u, 1-v) for u, v in colors[:, 3:5])
+        normals = colors[:, 5:8]
+        mesh.vn.extend(map(tuple, normals))
+        valid = np.linalg.norm(normals, axis=1) > .25
+        for row in tri:
+            faces.append((label, tuple((start+int(k), start+int(k), start+int(k) if valid[k] else None)
+                                       for k in row)))
     return mesh, faces
 
 
@@ -195,12 +171,14 @@ def _signature(points):
     return tuple(sorted(struct.pack("<fff", *p) for p in points))
 
 
-def _rebuild(geo, solid, groups, target, cache):
-    mesh, faces = _mesh(groups, target, solid, cache)
+def _rebuild(geo, solid, groups, target, cache, skin):
+    mesh, faces = _mesh(groups, target, solid, cache, skin)
     expected = Counter(_signature([mesh.v[x[0]] for x in t]) for _, t in faces)
-    model.rebuild_solid(geo, solid, faces, mesh, {"GREYMAP": GREY}, lambda _: None)
+    model.rebuild_solid(geo, solid, faces, mesh, {skin: core.bhash(skin)}, lambda _: None)
     actual = Counter()
-    for packet in solid.packets:
+    for entry, packet in zip(solid.entries, solid.packets):
+        if solid.textures[entry.texture] != core.bhash(skin):
+            raise ValueError(f"{solid.name}: wrong skin after packet encoding.")
         strip = core.decode_strip(packet)
         for tri in strip.triangles():
             actual[_signature([strip.verts[i].pos for i in tri])] += 1
@@ -265,7 +243,7 @@ def _preview(geometry, key):
             for st in body.strips for tri in st.triangles()]
 
 
-def build(pc, tex, template_name, raw, key, color, log=print):
+def build(pc, tex, template_name, raw, key, color, log=print, *, surface=None):
     if pc[:4] != b"\0@\x13\x80":
         raise ValueError("Expected an Underground 1 PC GEOMETRY.BIN.")
     name, levels = _stock(donor.read_solids(pc))
@@ -279,6 +257,9 @@ def build(pc, tex, template_name, raw, key, color, log=print):
                 image = picture.rgba()
                 if image is not None:
                     textures[h] = image
+    atlas = Atlas(name, textures, color)
+    if surface is not None:
+        surface.append(atlas.image)
     geo = core.read_geometry(raw)
     if core.write_geometry(geo) != raw or geo.solid(template_name+"_A") is None:
         raise ValueError("This template cannot be round-tripped. Try the standard M5.")
@@ -286,12 +267,14 @@ def build(pc, tex, template_name, raw, key, color, log=print):
     wheels = [g for k, g in levels.items() if "_WHEEL" in k]
     if not body:
         raise ValueError("The car has no stock body.")
-    log(f"{name} • {len(body)} body parts, {len(textures)} sampled textures")
+    log(f"{name} • {len(body)} body parts, {len(textures)} source maps")
     a, b = _bounds(_original(geo.solid(template_name+"_A")))
     lo, hi = _bounds(np.concatenate([_nearest(v, "A").pos for v in body.values()]))
     if np.any(hi-lo < .1):
         raise ValueError("Invalid source body bounds.")
     built, counts, caches = {}, {}, {}
+    mirror_names = [template_name+"_SIDE_MIRROR_"+side for side in ("LEFT", "RIGHT")]
+    can_fit_mirrors = all(n in {s.full_name for s in geo.solids()} for n in mirror_names)
     for solid in geo.solids():
         suffix = solid.full_name[len(template_name)+1:]
         wheel = suffix.startswith("TIRE_")
@@ -307,22 +290,46 @@ def build(pc, tex, template_name, raw, key, color, log=print):
                 u, v = _bounds(_original(solid))
                 sources.append((tuple(u), tuple(v)))
                 mi, ma = _bounds(pos)
-                pos = (pos-mi)/np.maximum(ma-mi, 1e-5)*(v-u)+u
+                scale = (v-u)/np.maximum(ma-mi, 1e-5)
+                pos = (pos-mi)*scale+u
             else:
-                pos = (pos-lo)/(hi-lo)*(b-a)+a
+                scale = (b-a)/(hi-lo)
+                pos = (pos-lo)*scale+a
+            # Inverse transpose of the nonuniform fit. Keep the PC shading
+            # normals at material boundaries before the positional collapse.
+            normals = np.zeros_like(pos)
+            if part.normal is not None and np.isfinite(part.normal).all():
+                normals = part.normal / np.maximum(scale, 1e-6)
+                normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-8)
             for mat in part.materials:
                 tris = _triangles(part, mat)
                 if len(tris):
-                    groups.append((pos, _colors(name, part, mat, textures, color, wheel), tris))
+                    attributes = atlas.attributes(part, mat, wheel, mat.texture in GLASS)
+                    data = np.column_stack((attributes, normals))
+                    # M2011 includes the housings in the body. The two separate
+                    # panes use a shared material. Rebuild the PS2 attachments
+                    # from those panes instead of drawing another pair of mirrors.
+                    if (can_fit_mirrors and suffix == "A" and part.name.upper() == "SKYLINE_KIT00_SKIRT_A"
+                            and mat.texture == 0x32283A11 and len(tris) == 44):
+                        y = part.pos[tris, 1]
+                        split = (tris[(y > .75).all(1)], tris[(y < -.75).all(1)])
+                        if all(len(faces) == 22 for faces in split):
+                            data[:, 3:5] = atlas.swatch(3)
+                            sources.append("separate mirror panes")
+                            for mirror, faces in zip(mirror_names, split):
+                                built[mirror] = ([(pos, data, faces)], 64, {})
+                            continue
+                    groups.append((pos, data, tris))
         built[solid.full_name] = (groups, max(12, solid.counts()[3]), caches.setdefault(tuple(sources), {}))
     # Stay within the existing PS2 streaming budget. Retry smaller as needed.
-    for factor in (.86, .62, .42, .28):
+    for factor in (1., .86, .62, .42, .28):
         geo = core.read_geometry(raw)
+        bind_skins(geo, template_name, key, mirrors=True)
         for solid in sorted(geo.solids(), key=lambda s: -s.counts()[3]):
             if solid.full_name in built:
                 groups, budget, cache = built[solid.full_name]
                 log(f"Compiling {solid.full_name}…")
-                counts[solid.full_name] = _rebuild(geo, solid, groups, max(12, int(budget*factor)), cache)
+                counts[solid.full_name] = _rebuild(geo, solid, groups, max(12, int(budget*factor)), cache, key+"_SKIN1")
         _rename(geo, template_name, key)
         while geo.items[-1][0] == "raw" and geo.items[-1][1][:4] == bytes(4) and not any(geo.items[-1][1][8:]):
             geo.items.pop()
@@ -335,6 +342,6 @@ def build(pc, tex, template_name, raw, key, color, log=print):
             if core.write_geometry(check) != out or any(s.name_hash != core.bhash(s.full_name) for s in check.solids()):
                 raise ValueError("The compiled car failed model-name or geometry verification.")
             preview = _preview(check, key)
-            return out, (f"{name} • {len(body)} parts • {len(counts)} body/wheel meshes • "
-                         f"{len(preview):,} close-up triangles • {len(textures)} textures sampled"), preview
+            return out, (f"{name} • {len(body)} parts • {len(counts)} meshes • "
+                         f"{len(preview):,} close-up triangles • {len(textures)} source maps • PS2 skin"), preview
     raise ValueError("Could not fit this vehicle within the PS2 template budget. Try a larger template.")

@@ -10,7 +10,7 @@ from car_addition import PAINTS, compile_import
 from edition_slus import MAX_ADDITIONS
 from hp2_profiles import folder, read_code
 from direct_iso import SLUS
-from roster import Addition, Roster
+from roster import Addition, Roster, names_for
 
 
 class EditionWizard(tk.Toplevel):
@@ -66,7 +66,10 @@ class EditionWizard(tk.Toplevel):
         self.bases = [f"{i:02}   {name}" for i, name in enumerate(r.stock)]
         self.setup_edition(hp)
         self.setup_import(pc)
-        self.tabs.select(pc if import_model else hp)
+        paint = ttk.Frame(self.tabs, padding=12)
+        self.tabs.add(paint, text="  HP2 PC paints  ")
+        self.setup_paint(paint)
+        self.tabs.select(paint if import_model == "paint" else pc if import_model else hp)
 
         right = ttk.Frame(panel)
         right.grid(row=0, column=1, sticky="new")
@@ -156,6 +159,7 @@ class EditionWizard(tk.Toplevel):
         self.template.current(19)
         self.color = self.field(pc, "Body color", choices=list(PAINTS))
         self.color.current(0)
+        self.make.trace_add("write", self.invalidate)
         self.model.trace_add("write", self.invalidate)
         self.template.bind("<<ComboboxSelected>>", self.invalidate)
         self.color.bind("<<ComboboxSelected>>", self.invalidate)
@@ -167,12 +171,89 @@ class EditionWizard(tk.Toplevel):
         line = ttk.Frame(pc)
         line.pack(fill="x")
         ttk.Button(line, text="Build preview", command=self.compile).pack(side="left")
-        for name, angle in (("Front", 32), ("Side", 0), ("Rear", 146)):
+        for name, angle in (("Front", 32), ("Side", 0), ("Rear", -34)):
             ttk.Button(line, text=name, width=6, command=lambda a=angle: self.rotate(a)).pack(side="right")
-        self.note(pc, "Stock parts and sampled colors. The HP2 template supplies the tune, sound, collision "
-                      "and menu references. Customize power in Car Data after applying.")
+        self.note(pc, "New PS2 skin, shadows and menu art. Use a saved import’s ID and template to refresh "
+                      "its visuals and keep the current tune. The preview approximates game lighting.")
         self.add_button = ttk.Button(pc, text="Queue new car  →", state="disabled", command=self.add_import)
         self.add_button.pack(fill="x", pady=(4, 0))
+
+    def setup_paint(self, tab):
+        self.heading(tab, "1    Import a PC paint design")
+        self.designs = []
+        self.paint_bundle = None
+        self.paint_id = tk.StringVar(self)
+        ttk.Button(tab, text="Choose HP2 PC mod ZIP…", command=self.pick_paint).pack(fill="x", pady=4)
+        self.design = self.field(tab, "PC skin", choices=[])
+        self.design.bind("<<ComboboxSelected>>", self.paint_selected)
+        self.field(tab, "New model ID", self.paint_id)
+        self.paint_id.trace_add("write", self.invalidate_paint)
+        self.paint_photo = tk.Label(tab, bg="#18272e", fg="#bce8df", image=self.blank, compound="center",
+                                    text="Choose a ZIP containing Cars/<car>/skin.viv", width=400, height=181)
+        self.paint_photo.pack(fill="x", pady=5)
+        ttk.Button(tab, text="Preview design", command=self.preview_paint).pack(fill="x")
+        self.note(tab, "M5 and XKR use PS2 models. Colors come from the PC paint swatch. Patrol designs "
+                       "transfer the door artwork. They are playable road cars without police equipment or AI. "
+                       "Other cars show the PC texture only.")
+        self.paint_button = ttk.Button(tab, text="Queue new car  →", command=self.queue_paint, state="disabled")
+        self.paint_button.pack(fill="x")
+
+    def pick_paint(self):
+        from hp2_pc_paint import catalog
+        path = filedialog.askopenfilename(parent=self, title="HP2 PC paint pack", filetypes=[("PC mod ZIP", "*.zip")])
+        if not path:
+            return
+        def done(designs):
+            self.designs = designs
+            self.design.configure(values=[d.label for d in designs])
+            self.design.current(0)
+            self.paint_selected()
+            self.status.set(f"{len(designs)} PC designs found. Preview before queuing.")
+        self.run("Reading PC skins", lambda log: catalog(path), done)
+
+    def paint_selected(self, *_):
+        d = self.designs[self.design.current()]
+        stem = (d.car+d.name.replace("skin", "PC")).upper()[:10]
+        self.paint_id.set(next(stem+suffix for suffix in [""]+list(map(str, range(2, 100)))
+                               if stem+suffix not in self.ids()))
+
+    def invalidate_paint(self, *_):
+        self.paint_bundle = None
+        self.paint_button.configure(state="disabled")
+        self.paint_photo.configure(image=self.blank, text="Preview the selected design")
+
+    def preview_paint(self):
+        from hp2_pc_paint import TARGETS, compile_paint
+        if self.busy or self.design.current() < 0:
+            return
+        key = self.paint_id.get().strip().upper()
+        d = self.designs[self.design.current()]
+        if d.car in TARGETS and key in self.ids():
+            self.warn("Choose a new model ID for the PC paint variant.")
+            return
+        self.invalidate_paint()
+        def work(log):
+            if d.car not in TARGETS:
+                image = d.decode()
+                image.thumbnail((181, 181))
+                return None, image
+            bundle = compile_paint(self.roster, d, key, log)
+            return bundle, self.render(bundle, 14)
+        def done(result):
+            from PIL import ImageTk
+            self.paint_bundle, image = result
+            self.paint_image = ImageTk.PhotoImage(image, master=self)
+            self.paint_photo.configure(image=self.paint_image, text="")
+            self.status.set(self.paint_bundle.summary if self.paint_bundle else "View only. No PS2 panel mapping yet.")
+            self.paint_button.configure(state="normal" if self.paint_bundle else "disabled")
+        self.run("Building paint preview", work, done)
+
+    def queue_paint(self):
+        b = self.paint_bundle
+        if b and self.append(Addition(b.base, b.key, b.skin, 0, False, b.key, make=b.make)):
+            self.imports[b.key] = b
+            self.paint_button.configure(state="disabled")
+            self.status.set(f"{b.key} queued as a new road car.")
 
     def ids(self):
         return set(self.roster.stock) | {s.key for s in self.queue}
@@ -197,11 +278,13 @@ class EditionWizard(tk.Toplevel):
         self.table.delete(*self.table.get_children())
         for k, s in enumerate(self.queue):
             detail = "Saved" if s.keep is not None else f"{self.roster.stock[s.base]} +{s.boost}%"
+            if s.keep is not None and s.key in self.imports:
+                detail = "New visuals"
             self.table.insert("", "end", iid=str(k), values=(64+k, s.key, detail))
         n = len(self.queue)
         self.summary.set(f"{n} / {MAX_ADDITIONS} extra   •   {64+n} records   •   "
                          f"Est. new profile {self.roster.starters+n}/{self.roster.visible+n}")
-        changed = (self.queue != self.roster.current or self.hud.get() != self.roster.plan.debug_hud
+        changed = (bool(self.imports) or self.queue != self.roster.current or self.hud.get() != self.roster.plan.debug_hud
                    or self.easy.get() != self.roster.plan.easy_ai)
         legacy = self.roster.plan.bases and not self.roster.plan.save_code
         self.apply_button.configure(state="normal" if changed or legacy else "disabled")
@@ -264,12 +347,15 @@ class EditionWizard(tk.Toplevel):
         if not self.busy:
             k = self.selected()
             if k is not None:
-                self.queue.pop(k)
+                removed = self.queue.pop(k)
+                if not any(item.model == removed.key for item in self.queue):
+                    self.imports.pop(removed.key, None)
                 self.refresh()
 
     def clear(self):
         if not self.busy:
             self.queue.clear()
+            self.imports.clear()
             self.refresh()
 
     def invalidate(self, *_):
@@ -287,28 +373,34 @@ class EditionWizard(tk.Toplevel):
             self.model.set(re.sub("[^A-Z0-9]", "", key.upper().split("_")[0])[:12])
             self.make.set("Nissan" if self.model.get() == "SKYLINE" else "")
 
+    def can_refresh(self, key, base):
+        return (any(s.key == key and s.keep is not None and s.base == base for s in self.queue)
+                and all(p in self.roster.assets for p in names_for(key)))
+
     def compile(self):
         if self.busy:
             return
         key = self.model.get().strip().upper()
-        if not self.source.get() or key in self.ids() or any(s.model == key for s in self.queue):
+        if not self.source.get() or (key in self.ids() and not self.can_refresh(key, self.template.current())):
             self.warn("Select a ZIP or GEOMETRY.BIN and a unique model ID.")
             return
         self.invalidate()
         args = self.roster, self.template.current(), key, self.source.get(), self.color.get()
+        make = self.make.get()
         def work(log):
-            bundle = compile_import(*args, log=log)
+            bundle = compile_import(*args, log=log, make=make)
             return bundle, self.render(bundle, 32)
         def done(result):
             self.bundle, image = result
             self.show(image)
             self.status.set(self.bundle.summary)
-            self.add_button.configure(state="normal")
+            refresh = self.can_refresh(self.bundle.key, self.bundle.base)
+            self.add_button.configure(state="normal", text="Queue visual update  →" if refresh else "Queue new car  →")
         self.run("Building preview", work, done)
 
     def render(self, bundle, angle):
         from u1bridge.preview import render
-        return render(bundle.raw, self.roster.rows[bundle.base], angle, 400, 181)
+        return render(bundle.raw, self.roster.rows[bundle.base], angle, 400, 181, bundle.pictures)
 
     def show(self, image):
         from PIL import ImageTk
@@ -320,20 +412,17 @@ class EditionWizard(tk.Toplevel):
             self.show(self.render(self.bundle, angle))
 
     def add_import(self):
-        bundle, make = self.bundle, self.make.get().strip()
-        if not bundle:
+        bundle = self.bundle
+        if not bundle or self.busy:
             return
-        if make and (not make.isascii() or not make.isprintable() or len(make) > 31):
-            self.warn("Use up to 31 ASCII characters for the manufacturer.")
+        if self.can_refresh(bundle.key, bundle.base):
+            self.status.set(f"{bundle.key} and its twins will keep their current slots and tunes.")
+        elif not self.append(Addition(bundle.base, bundle.key, bundle.skin, 0, False,
+                                      bundle.key, make=bundle.make)):
             return
-        skin = next(iter(self.roster.skins(bundle.base)), None)
-        if skin is None:
-            self.warn("Choose a template with at least one paint.")
-            return
-        spec = Addition(bundle.base, bundle.key, skin, 0, False, bundle.key, make=make)
-        if self.append(spec):
-            self.imports[bundle.key] = bundle
-            self.add_button.configure(state="disabled")
+        self.imports[bundle.key] = bundle
+        self.refresh()
+        self.add_button.configure(state="disabled")
 
     def run(self, title, work, done):
         self.busy = True
@@ -397,7 +486,11 @@ class EditionWizard(tk.Toplevel):
                                 f"{count} records • estimated new profile {unlocked}/{total}.\nCard folder  {save}\n\n"
                                 "Use Car Data to adjust the new tunes. Stop PCSX2, then press Save ISO "
                                 "when ready. Cold boot the saved copy with a separate memory card.", parent=self.owner)
-        self.run("Applying roster", lambda log: self.roster.apply(*args), done)
+        def apply(log):
+            if args[3] or self.roster.assets:
+                log("Checking models and packing menu art. This can take a minute…")
+            return self.roster.apply(*args)
+        self.run("Applying roster", apply, done)
 
     def close(self):
         if not self.busy:

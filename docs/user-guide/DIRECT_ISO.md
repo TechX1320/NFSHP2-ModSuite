@@ -1,4 +1,4 @@
-# Direct ISO testing • v0.14.0-beta.5
+# Direct ISO testing • v0.14.0-beta.6
 
 Use an untouched NTSC-U HP2 PS2 image (SLUS-20362). Test on a separate working copy. Keep a backup. This branch has been exercised with synthetic disc layouts and real asset pairs, and still needs retail-disc testing.
 
@@ -54,7 +54,19 @@ Even with a verified output, an edit that outgrows its allocated sectors can req
 4. Click **Queue new car**. Optional **Add HP twin** creates another slot with the same geometry and a separate +10% curve. If you already tuned the regular version, reopen the wizard and select the saved car before creating its twin.
 5. Apply and save as above. The first model build adds GEOMETRY.BIN and GEOMETRY.LZC under the new folder and extends ZDIR and ZZDATA. It streams from the source without unpacking the ISO. Later edits can quick-save when the file set and sector allocations stay the same. Check that the original M5 still works and the new model has its own geometry pair in the output.
 
-This is an experimental visual conversion. It uses the stock BASE and KIT00 parts and a source wheel if present. It reduces geometry to the HP2 template budget and samples colors on vertices. It does not port full-resolution textures, custom liveries, other body kits, menu art, engine audio or Underground physics. The HP2 template supplies dimensions, collision, damage handling, attachments, starting tune and localized name references. Icons can be shared or blank. Adjust performance independently in Car data. Custom model IDs must fit the target's fixed name fields and have unique archive paths.
+**Updating an existing beta 5 import** — Use the same original ISO path and launcher. Make sure the saved SKYLINE row is present, then build the preview with the same ID and template. Click **Queue visual update → Apply to workspace**. This preserves the row, HP twins, power settings and save-folder identity. A changed make updates menu artwork. A plain Save ISO does not recompile old cars. If the wizard shows only a new-car button, check the selected source and cache before proceeding.
+
+The converter uses stock BASE and KIT00 parts, UVs, source normals where available and a source wheel if present. Its skin atlas reduces six source maps at most to a shared 16-color palette. A second smaller skin serves distant views. Mirrors on the tested M2011 Skyline use the two source glass panes. The template supplies collision, damage, tune, engine sound and localized name references. Adjust performance independently in Car Data. Custom body kits and .u1car performance settings are outside this build.
+
+The wizard appends records to CARS/TEXTURES.BIN and menu labels to FRONTEND/FRONTB.BUN and its compressed partner. Recompression can take time. These files and the model pair are staged together. Leave the workspace metadata in place so the wizard can remove its own artwork later. Choosing a different template or slot ID means creating a new entry.
+
+**Cold boot a fresh output** on a spare PCSX2 card. Rotate the car, check both mirrors, all four wheels, the shadow, label and carousel, then start a race. Check the chase camera and distant opponent view. Confirm the donor still renders. The software preview reads PS2 packets and indexed paint, but cannot reproduce game lighting, texture streaming, menu lookup or memory limits. A successful ISO verification only confirms the saved bytes.
+
+## Add a PC Hot Pursuit 2 paint
+
+1. Install the same model tools. Open **Mods → Add HP2 PC paint variant…** and choose a ZIP containing Cars/&lt;car&gt;/skin.viv and the accompanying vehicle.ini. The test pack is [Extra Cops and Colors](https://nfsmods.xyz/mod/4370) by maty. Use the original ZIP without running an installer.
+2. Choose **M5 / skincop** or **XKR / skincop**, or a numbered or HP color. Preview the PS2 result, pick a unique model ID and queue it. Other cars support PC image preview only. The importer reads BIGF archives and SHPI DXT3 skins at 256 or 512 pixels square.
+3. Apply and save. Confirm the new car and the original are both available. The PC and PS2 panels use different UVs. Patrol variants transfer the door design and approximate the black and white paint. Opposite sides share a mirrored texture. Regular colors use the PC paint swatch or specular color and retain PS2 panel details. All variants use the PS2 road car, including its original tuning and menu paint metadata. No police mode, lights, equipment or PC physics are added.
 
 ## Test counts and saves
 
@@ -63,7 +75,7 @@ This is an experimental visual conversion. It uses the stock BASE and KIT00 part
 | Hidden traffic | 7/49 | 8/50 | 9/51 | 10/52 | 11/53 |
 | With 15 traffic unlocks | 22/64 | 23/65 | 24/66 | 25/67 | 26/68 |
 
-The numerator estimates starter eligibility. Hidden traffic, other game modes and existing rewards affect the on-screen counts. The 74-record ceiling is a test limit. Only the earlier BMW experiment has been confirmed in game.
+The numerator estimates starter eligibility. Hidden traffic, other game modes and existing rewards affect the on-screen counts. The 74-record ceiling is a test limit. Players have confirmed the BMW editions and the beta 5 Skyline slot in the menu. Beta 6 artwork, races and save persistence still need emulator tests.
 
 **Use a spare card with only test data.** Close PCSX2 and use **Tools → Check / back up game save… → Make verified copy…** to duplicate a file-based card to an unused filename. The tool compares the copy byte for byte by digest and never mounts it. For a folder card, duplicate the entire folder with the emulator closed. Keep the original disconnected during testing.
 

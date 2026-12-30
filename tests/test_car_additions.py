@@ -69,7 +69,7 @@ def test_disconnected_surfaces_stay_separate():
     assert all(np.allclose(v[:, 2], z) for (v, c, f), z in zip(out, (0., .01)))
 
 
-def make_disc(tmp_path, monkeypatch, many=False):
+def make_disc(tmp_path, monkeypatch, many=False, extra=()):
     # Fake only the authenticated runtime for a synthetic disc. The real
     # runtime has separate instruction and opt-in clean-image tests.
     def signature(exe):
@@ -82,6 +82,7 @@ def make_disc(tmp_path, monkeypatch, many=False):
     source = tmp_path / "original.iso"
     raw = _cars()
     data = [(RAW, raw), (COMP, build_lzc_bytes(raw)), (names_for("BMWM5")[0], b"old")]
+    data.extend(extra)
     if many:
         data.extend((f"UNKNOWN/{k}.BIN", b"other data") for k in range(167))
     archive, index = bytearray(), bytearray()
