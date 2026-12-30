@@ -19,7 +19,7 @@ class EditionWizard(tk.Toplevel):
             raise ValueError("Open the original NTSC-U ISO. This workspace has a different executable. "
                              "The experiment supports a clean SLUS or only the suite's traffic patch. "
                              "Use Tools → Export files from ISO → Select roster files to inspect an image.")
-        self.hp, self.road, self.starters = roster_preview(disc)
+        self.hp, self.road, self.starters, self.visible = roster_preview(disc)
         super().__init__(owner)
         self.disc = disc
         self.title("NFS Edition wizard • PS2 test")
@@ -108,8 +108,8 @@ class EditionWizard(tk.Toplevel):
         self.power.configure(state="normal" if plan.bases else "disabled")
         self.build.configure(state="normal")
         added = len(plan.bases)
-        self.summary.set(f"{plan.count} cars   •   {self.hp+added}/{self.road} HP editions"
-                         f"   •   {self.starters+added} starter flags")
+        self.summary.set(f"{plan.count} records   •   {self.hp+added}/{self.road} HP editions"
+                         f"   •   Est. new player {self.starters+added}/{self.visible+added}")
 
     def submit(self):
         if self.master.direct is not self.disc:

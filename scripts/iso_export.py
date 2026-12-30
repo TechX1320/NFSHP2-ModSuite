@@ -10,7 +10,7 @@ import zipfile
 
 from direct_iso import ISOIndex, SLUS, _read, _reserved
 from ea_comp_lzc import decompress_lzc_bytes
-from m5_edition import _chunks, _tables, _text, _word, SLOT
+from m5_edition import menu_estimate, _chunks, _tables, _text, _word, SLOT
 from edition_slus import trial_signature
 from traffic_unlocker import CLEAN_SLUS_SHA256, analyze_slus
 
@@ -121,6 +121,9 @@ def roster_summary(image):
     ids = tuple(_text(c, 0).decode("ascii", "replace") for c in cars[SLOT:])
     if plan and (len(cars) != plan.count or ids != plan.ids):
         details.append("WARNING • executable and roster disagree")
+    elif plan:
+        starters, visible = menu_estimate(cars)
+        details.append(f"Estimated new player menu {starters}/{visible}")
     if len(cars) > SLOT and not plan:
         details.append(f"{sum(flags[:SLOT])} in first {SLOT}")
     for row in cars:

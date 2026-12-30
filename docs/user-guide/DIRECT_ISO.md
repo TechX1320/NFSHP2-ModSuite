@@ -48,12 +48,12 @@ Even with a verified output, an edit that outgrows its allocated sectors can req
 5. Fully stop emulation. Boot that exact file with a fresh player and no old save state. In the same regular car selection mode used for the 64-car test, record the unlocked count. Look through the full carousel, including entries with blank icons. Check that both normal BMWs remain and the two extra entries have one paint each.
 6. Start a race with each new BMW, finish or quit, return to selection and switch to an original car. Save the test profile, restart and check selection again. If this fails, report the count, game mode, the first failing step, any PCSX2 error and whether traffic was enabled. Try a single edition at a time from the original source to isolate the failure.
 
-| Saved source | No new BMWs | One new BMW | Both new BMWs |
+| Estimated regular menu on a fresh profile | No new BMWs | One new BMW | Both new BMWs |
 |---|---:|---:|---:|
-| Clean starter flags / total | 7/64 | 8/65 | 9/66 |
+| Hidden traffic (stock) | 7/49 | 8/50 | 9/51 |
 | With all 15 traffic unlocks | 22/64 | 23/65 | 24/66 |
 
-These counts are predictions from the inspected database. Profile rewards, eligibility edits or a different mode can change what the menu shows. If the tool reports 66 and the menu still shows 64, capture both screens.
+With both BMWs the file contains **66 records** either way. The normal car selector skips 15 hidden traffic entries on stock settings. The wizard estimates the visible count separately from capacity. Profile rewards, cheats, eligibility edits or another mode can change it. Compare against your own baseline in the same mode. Expect two additional entries when both BMWs are selected. If the count stays unchanged, capture both screens.
 
 ### What changes
 
@@ -72,7 +72,7 @@ The original SLUS matches the six code checks in the roster report. Addresses be
 | GLOBALB loading | `0x187F98` initializes 64 vehicle rows at 0x560 bytes each. The trial extends the loop and provides separate 148-byte performance curve records for the extra slots via `0x188DD8`. |
 | Player storage | The old 64 × 24-byte entries end at the next field at +0x600. The test packs the boolean into byte 14 after ten skin slots. 66 × 20 bytes uses 1320 of the available 1536 bytes. Construction, access, clear and cleanup use this layout. |
 | Selection | `0x183C70` checks eligibility and `0x1944E8` builds the selection list. The trial extends these loops and the thumbnail pass. `0x188D34` maps new localized name lookups to the base BMW IDs. |
-| Counters | `0x24B2A0` and `0x24B348` count unlocked and total cars. Both loops must agree with the selected capacity. |
+| Counters | `0x194548` skips status 3 in normal selection. The carousel stores total and unlocked entries at +4 and +8, which `0x197C28` reads to display the fraction. Separate group counters at `0x24B2A0` and `0x24B348` also scan the new capacity. |
 
 The extra lookups and curve records use checked space between the two load segments. File length and the end of writable memory stay unchanged. These checks cannot prove that all game modes, the PS2 loader or saved profiles support the new IDs.
 

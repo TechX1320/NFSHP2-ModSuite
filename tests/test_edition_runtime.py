@@ -8,7 +8,7 @@ import pytest
 import edition_slus as ee
 from direct_iso import SLUS, DirectISO
 from tests.test_direct_iso import RAW
-from m5_edition import STRIDE, roster_preview, _chunks, _tables, _text, _word, add_editions
+from m5_edition import STRIDE, menu_estimate, roster_preview, _chunks, _tables, _text, _word, add_editions
 from tests.fixture_paths import fixture_path
 from tests.test_traffic_edition import _bundle, _chunk, _source
 
@@ -72,6 +72,21 @@ def test_invalid_options_and_nonstandard_images():
     with pytest.raises(ValueError, match="ten skins"):
         add_editions(bytes(data), opt)
     assert add_editions(b"unchanged", ee.TrialOptions((), 0, True)) == b"unchanged"
+
+
+def test_hidden_traffic_changes_selector_count_without_changing_capacity():
+    def row(status):
+        car = bytearray(STRIDE)
+        car[0x40] = 1
+        struct.pack_into("<I", car, 0x53c, status)
+        return bytes(car)
+
+    visible = [row(0)]*7 + [row(1)]*24 + [row(4)]*18
+    hidden = [row(3)]*15
+    bmws = [row(0)]*2
+    assert menu_estimate(visible + hidden) == (7, 49)
+    assert menu_estimate(visible + hidden + bmws) == (9, 51)
+    assert menu_estimate(visible + [row(0)]*15 + bmws) == (24, 66)
 
 
 def test_preview_reads_staged_data_and_blocks_repeat_expansion(tmp_path):
@@ -191,7 +206,24 @@ def test_all_known_plans_with_optional_private_fixture():
 @pytest.mark.skipif(not (os.getenv("RUN_TK_UI_TESTS") == "1" or
                          (os.name == "nt" and os.getenv("GITHUB_ACTIONS") == "true")),
                     reason="needs Tk display or hosted Windows runner")
-def test_windows_wizard_defaults_and_submit(tmp_path, monkeypatch):
+def test_windows_wizard_defaults_and_submit(tmp_path):
+    # Use a fresh Tk process, like the launcher. Repeated Tk roots in a
+    # single Windows interpreter can fail to reload Tcl's init.tcl.
+    import subprocess
+    import sys
+    from tests.conftest import SUITE_ROOT
+    subprocess.run([sys.executable, "-c", """
+import sys
+from pathlib import Path
+import pytest
+import tests.conftest
+from tests.test_edition_runtime import _exercise_wizard
+with pytest.MonkeyPatch.context() as patch:
+    _exercise_wizard(Path(sys.argv[1]), patch)
+""", str(tmp_path)], cwd=SUITE_ROOT, check=True, timeout=60)
+
+
+def _exercise_wizard(tmp_path, monkeypatch):
     import main
     import direct_workbench
     import edition_wizard
@@ -211,7 +243,7 @@ def test_windows_wizard_defaults_and_submit(tmp_path, monkeypatch):
         app.update()
         assert not errors
         dlg = next(w for w in app.winfo_children() if isinstance(w, edition_wizard.EditionWizard))
-        assert dlg.options() == ee.TrialOptions() and "66 cars" in dlg.summary.get()
+        assert dlg.options() == ee.TrialOptions() and "66 records" in dlg.summary.get()
         dlg.boost.set("40")
         assert dlg.build.instate(["disabled"])
         dlg.enabled[19].set(False)

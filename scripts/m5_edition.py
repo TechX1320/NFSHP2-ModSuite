@@ -147,6 +147,16 @@ def _pair_paths(disc):
     return raw, packed
 
 
+def menu_estimate(rows):
+    """Ordinary free selection, before rewards, cheats or mode overrides.
+
+    0x183C70 populates the player table. 0x194548 skips status 3, tracks
+    total and unlocked nodes separately, then 0x197C28 displays that pair.
+    """
+    statuses = [_word(row, 0x53c) for row in rows if row[0x40]]
+    return statuses.count(STARTER), len(statuses) - statuses.count(3)
+
+
 def roster_preview(disc):
     """Read the saved roster without staging more files or writing an ISO."""
     raw, _ = _pair_paths(disc)
@@ -158,7 +168,7 @@ def roster_preview(disc):
     road = {_text(r, 0) for r in rows if not r[0xe4] and _word(r, 0x538) == 0}
     hp = {_text(r, 0) for r in rows if r[0xe4]}
     return (sum(name+b"HP" in hp for name in road), len(road),
-            sum(_word(r, 0x53c) == STARTER for r in rows))
+            *menu_estimate(rows))
 
 
 def build_edition_trial(disc: DirectISO, output: Path, options, log=print):
