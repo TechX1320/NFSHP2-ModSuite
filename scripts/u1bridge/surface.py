@@ -31,19 +31,42 @@ def skin_pair(pack, base, key, number, image):
     return result
 
 
+def wheel_texture(pack, base, key, image):
+    from car_art import Picture
+    template = next((e for e in pack.entries if e.name == base+'_TIRE'), None)
+    if not template or template.compression_type != 4 or template.mip_tail_size:
+        raise ValueError("Choose a template with an independent 4-bit tire, such as BMWM5.")
+    size = template.width, template.height
+    mapped = image.resize(size, Image.Resampling.LANCZOS).quantize(16, dither=Image.Dither.NONE)
+    pixels = pack._encode_indexed_level(template, mapped.tobytes(), *size)
+    rgb = np.asarray(mapped.getpalette()[:48], np.uint8).reshape(-1, 3)
+    palette = b''.join(bytes(c)+bytes([127]) for c in rgb).ljust(64, b'\0')
+    return Picture(template.raw_record, pixels, palette).named(key+'_TIRE')
+
+
 def preview_bank(pack, base, art):
     """Decode exactly the quantized pixels the new model will reference."""
     result = {}
     for e in pack.entries:
         if e.name.startswith(base+'_') and '_SKIN' not in e.name and e.editable:
             result[e.name_hash] = np.frombuffer(pack.decode_rgba(e), np.uint8).reshape(e.height, e.width, 4)
+    # Use the actual private hashes, including swizzled rims and light aliases.
+    from car_materials import PARTS
+    from hp2_tpk import unswizzle_psmt4_indices
     for name, pic in art.items():
-        if name.endswith('_SKIN1'):
+        if name.endswith('_SKIN1') or (name.endswith(PARTS) and pic.record[40] == 4):
             from hp2_tpk import unpack_4bit_indices
             import struct
             w, h = struct.unpack_from('<HH', pic.record, 36)
-            ids = np.asarray(unpack_4bit_indices(pic.image, w*h)).reshape(h, w)
+            pixels = (unswizzle_psmt4_indices(pic.image, w, h) if pic.record[0x55]
+                      else unpack_4bit_indices(pic.image, w*h))
+            ids = np.asarray(pixels).reshape(h, w)
             result[core.bhash(name)] = np.frombuffer(pic.palette, np.uint8).reshape(-1, 4)[ids]
+    for prefix in ('_HEADLIGHT', '_BRAKELIGHT'):
+        for s in art:
+            if s.endswith(prefix) and core.bhash(s) in result:
+                for suffix in ('_LEFT', '_RIGHT'):
+                    result.setdefault(core.bhash(s+suffix), result[core.bhash(s)])
     return result
 
 

@@ -196,6 +196,10 @@ class Roster:
         bank = self.previous.get(disc.path(CARS)) if CARS in disc.files else None
         self.texture_bytes = index_end(bank) if self.previous[art] and bank else 0
         self.repair_textures = self.texture_bytes > texture_read_limit(self.plan)
+        from car_materials import legacy_paints
+        import json
+        owned = json.loads(self.previous[art])[CARS] if self.previous[art] else {}
+        self.paint_repairs = dict(legacy_paints(self.rows, self.plan.bases, self.assets, owned))
         self.stock = [_text(row, 0).decode("ascii") for row in self.rows[:SLOT]]
         self.paints = [c for c in self.colors if _word(c, 0) < SLOT]
         if [_word(c, 0) for c in self.colors[len(self.paints):]] != list(range(SLOT, SLOT+n)):
@@ -298,6 +302,12 @@ class Roster:
             row, color = self._record(spec, k, assets, imports or {})
             rows.append(row)
             paints.append(color)
+        from car_materials import update_mesh
+        for key, base in self.paint_repairs.items():
+            raw_path, packed_path = names_for(key)
+            if raw_path in assets and key not in (imports or {}):
+                assets[raw_path] = update_mesh(assets[raw_path], base, key)
+                assets[packed_path] = build_lzc_bytes(assets[raw_path])
         _check_assets(rows, assets, self.disc)
         for name, data in assets.items():
             if name.endswith(".LZC") and decompress_lzc_bytes(data) != assets[name[:-3]+"BIN"]:

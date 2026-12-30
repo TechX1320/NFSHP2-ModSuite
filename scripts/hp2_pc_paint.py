@@ -16,37 +16,51 @@ class Design:
     fsh: bytes
     color: tuple | None
     title: str
+    model: object = None
 
     @property
     def label(self):
         kind = 'Patrol' if self.name == 'skincop' else self.title
+        if self.model:
+            return f'3D • {self.model.key} / {self.name} {kind}'
         status = '' if self.car in TARGETS else '   (view only)'
         return f'{self.car.upper()}   /   {self.name}   {kind}{status}'
 
     def decode(self):
-        from u1bridge.donor import DonorTexture
-        b = self.fsh
-        if len(b) < 48 or b[:4] != b'SHPI' or b[16:20] != b'skin':
-            raise ValueError("Expected an HP2 PC SHPI skin.")
-        pos = struct.unpack_from('<I', b, 20)[0]
-        if pos < 24 or pos+16 > len(b) or b[pos] != 0x61:
-            raise ValueError("Only PC DXT3 skins are supported.")
-        w, h = struct.unpack_from('<HH', b, pos+4)
-        if (w, h) not in ((256, 256), (512, 512)) or pos+16+w*h > len(b):
-            raise ValueError("Invalid PC skin dimensions or pixel data.")
-        tex = DonorTexture(self.car, 0, w, h, int.from_bytes(b'DXT3', 'little'), 0,
-                           b[pos+16:pos+16+w*h])
-        from PIL import Image
-        return Image.fromarray(tex.rgba()[:, :, :3])
+        return image_from_fsh(self.fsh, 'skin')
 
 
-def _files(b):
+def image_from_fsh(b, name):
+    from u1bridge.donor import DonorTexture
+    from PIL import Image
+    if len(b) < 48 or b[:4] != b'SHPI':
+        raise ValueError("Expected a PC SHPI texture.")
+    count = struct.unpack_from('<I', b, 8)[0] or 1
+    if count > 64 or 16+8*count > len(b):
+        raise ValueError("Invalid PC image table.")
+    offsets = [struct.unpack_from('<I', b, i+4)[0] for i in range(16, 16+count*8, 8)
+               if b[i:i+4] == name.encode('ascii')]
+    if len(offsets) != 1:
+        raise ValueError(f"Expected one {name} texture.")
+    pos = offsets[0]
+    if pos < 16+8*count or pos+16 > len(b) or b[pos] != 0x61:
+        raise ValueError("Only PC DXT3 textures are supported.")
+    w, h = struct.unpack_from('<HH', b, pos+4)
+    if w != h or w not in (128,256,512,1024) or pos+16+w*h > len(b):
+        raise ValueError("Invalid PC texture dimensions or pixels.")
+    tex = DonorTexture(name, 0, w, h, int.from_bytes(b'DXT3', 'little'), 0, b[pos+16:pos+16+w*h])
+    return Image.fromarray(tex.rgba()[:, :, :3])
+
+
+def _members(b):
     if len(b) < 16 or b[:4] != b'BIGF':
-        raise ValueError("Expected a PC BIGF skin.viv.")
+        raise ValueError("Expected a PC BIGF archive.")
     count, offset = struct.unpack_from('>II', b, 8)
     if count > 128 or not 16 <= offset <= len(b):
         raise ValueError("Invalid BIGF directory.")
     cursor = 16
+    seen = set()
+    total = 0
     for _ in range(count):
         end = b.find(b'\0', cursor+8, offset+1)
         if end < 0:
@@ -54,10 +68,19 @@ def _files(b):
         start, size = struct.unpack_from('>II', b, cursor)
         name = b[cursor+8:end].decode('ascii').lower()
         cursor = end+1
-        if start < offset or start+size > len(b):
-            raise ValueError("PC paint extends past skin.viv.")
+        total += size
+        if start < offset or start+size > len(b) or total > len(b)-offset:
+            raise ValueError("PC data extends past the BIGF archive.")
+        if name in seen:
+            raise ValueError("Duplicate BIGF entry.")
+        seen.add(name)
+        yield name, b[start:start+size]
+
+
+def _files(b):
+    for name, data in _members(b):
         if re.fullmatch('skin(?:[0-9]{2}|cop|hp)[.]fsh', name):
-            yield name[:-4], b[start:start+size]
+            yield name[:-4], data
 
 
 def _paints(ini):
@@ -73,29 +96,41 @@ def _paints(ini):
 
 
 def catalog(path):
-    """Read matched skin/INI entries only, never install or extract the mod."""
+    """Read model and skin data in memory without installing the mod."""
     out, files, size = [], {}, 0
     with zipfile.ZipFile(path) as z:
         for info in z.infolist():
             p = PurePosixPath(info.filename.replace('\\', '/').lower())
-            if p.name not in ('skin.viv', 'vehicle.ini') or p.parent.parent.name != 'cars':
+            if p.name not in ('skin.viv', 'vehicle.ini', 'car.viv', 'geomdata.ini'):
                 continue
             size += info.file_size
-            if (p in files or size > 64 << 20 or
-                    info.file_size > (16 << 20 if p.name == 'skin.viv' else 1 << 20)):
-                raise ValueError("Duplicate or oversized PC paint files.")
+            if (p in files or size > 128 << 20 or
+                    info.file_size > (32 << 20 if p.name.endswith('.viv') else 1 << 20)):
+                raise ValueError("Duplicate or oversized PC mod files.")
             files[p] = info
         for p, info in files.items():
             if p.name != 'skin.viv':
                 continue
             ini = files.get(p.with_name('vehicle.ini'))
-            paints = dict(_paints(z.read(ini).decode('latin1'))) if ini else {}
+            text = z.read(ini).decode('latin1') if ini else ''
+            paints = dict(_paints(text))
+            obj = files.get(p.with_name('car.viv'))
+            geom = files.get(p.with_name('geomdata.ini'))
+            model = None
+            if obj and geom:
+                from hp2_pc_model import source
+                model = source(z.read(obj), z.read(geom).decode('latin1'), text)
+            elif obj and p.parent.name not in TARGETS:
+                raise ValueError("Include geomdata.ini beside car.viv and skin.viv.")
             for name, fsh in _files(z.read(info)):
                 color, title = paints.get(name, (None, ''))
-                out.append(Design(p.parent.name, name, fsh, color, title))
+                if model:
+                    out.append(Design(p.parent.name, name, fsh, color, title, model))
+                if not model or p.parent.name in TARGETS:
+                    out.append(Design(p.parent.name, name, fsh, color, title))
     if not out:
-        raise ValueError("No Cars/<car>/skin.viv paint designs found in this PC ZIP.")
-    return sorted(out, key=lambda d: (d.car not in TARGETS, d.car, d.name != 'skincop', d.name))
+        raise ValueError("Choose a PC ZIP containing skin.viv. Full models also need car.viv and geomdata.ini.")
+    return sorted(out, key=lambda d: (d.car not in TARGETS, d.model is not None, d.car, d.name != ('skin02' if d.model else 'skincop'), d.name))
 
 
 def adapt(design, pack):
@@ -156,9 +191,11 @@ def compile_paint(roster, design, key, log=print):
     log("Matching the PC paint to PS2 body panels…")
     image = adapt(design, HP2TexturePack.from_bytes(roster.disc.original(CARS)))
     bind_skins(geo, folder, key)
+    from car_materials import bind_parts
+    bind_parts(geo, folder, key)
     _rename(geo, folder, key)
     result = core.write_geometry(geo)
     if len(result) != len(raw):
         raise ValueError("Unexpected geometry size after paint remap.")
     return finish(roster, base, folder, key, result, design.label+' • PS2 road car',
-                  _preview(geo, key), image, '', log)
+                  _preview(geo, key), image, '', log, paint_clone=True)

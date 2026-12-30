@@ -13,6 +13,7 @@ from hp2_tpk import (HP2_MAIN_MAGIC, HP2_INFO_MAGIC, HP2_INDEX_MAGIC, HP2_DATA_M
                      HP2TexturePack, pack_4bit_indices, swizzle_clut8)
 from m5_edition import _chunks, _text
 from u1bridge.core import bhash
+from car_materials import texture_name, lights
 
 CARS = "CARS/TEXTURES.BIN"
 FRONT = "FRONTEND/FRONTB.BUN"
@@ -49,14 +50,16 @@ class Picture:
 
     @property
     def name(self):
-        return self.record[8:32].split(b'\0')[0].decode('ascii')
+        return texture_name(self.record)
 
     def named(self, name):
-        if not 0 < len(name) < 24:
+        if not 0 < len(name) <= 32:
             raise ValueError(f"Texture name too long for PS2: {name}")
         r = bytearray(self.record)
-        r[8:32] = name.encode('ascii').ljust(24, b'\0')
+        r[8:32] = name.encode('ascii')[:23].ljust(24, b'\0')
         struct.pack_into('<I', r, 32, bhash(name))
+        if texture_name(r) != name:
+            raise ValueError(f"Unsupported long texture name {name}.")
         return Picture(bytes(r), self.image, self.palette)
 
 
@@ -114,7 +117,7 @@ def rebuild(original, current, owned, additions):
     n = len(base.entries)
     if (pack.data[8:100] != base.data[8:100] or
             [e.name_hash for e in pack.entries[:n]] != [e.name_hash for e in base.entries] or
-            [e.name for e in pack.entries[n:]] != owned):
+            [texture_name(e.raw_record) for e in pack.entries[n:]] != owned):
         raise ValueError("Texture table changed outside the wizard. Reopen the original source workspace.")
     length = len(base.data)-base.data_start
     records = bytearray(pack.data[108:108+n*HP2_RECORD_SIZE])
@@ -213,7 +216,7 @@ def stage(roster, rows, imports):
         original = disc.original(name)
         _, _, pack = _locate(current)
         owned = manifest.get(name, {})
-        entries = {e.name: e for e in pack.entries}
+        entries = {texture_name(e.raw_record): e for e in pack.entries}
         wanted, owners = {}, {}
         for row in rows[64:]:
             model = _text(row, 32).decode('ascii')
@@ -223,6 +226,8 @@ def stage(roster, rows, imports):
                 art = bundle.art[name]
             else:
                 art = {s: read_picture(pack, entries[s]) for s, models in owned.items() if model in models}
+            if name == CARS and model in roster.paint_repairs and not bundle:
+                art.update(lights(pack, roster.paint_repairs[model], model))
             for s, pic in art.items():
                 if s.startswith('CARLOGO_') and s != 'CARLOGO_'+model:
                     continue
@@ -262,7 +267,8 @@ def verify(disc, changes, rows):
         if path not in changes:
             raise ValueError(f"Missing staged {path}. Reapply the car wizard.")
         entries = _locate(changes[path])[2].entries
-        names = {e.name for e in entries if e.name_hash == bhash(e.name)}
+        names = {texture_name(e.raw_record) for e in entries
+                 if e.name_hash == bhash(texture_name(e.raw_record))}
         missing = set(manifest[path]) - names
         if missing:
             raise ValueError(f"Missing artwork in {path}: {', '.join(sorted(missing))}")

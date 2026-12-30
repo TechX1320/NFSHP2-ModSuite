@@ -32,7 +32,11 @@ class EditionWizard(tk.Toplevel):
         self.summary = tk.StringVar(self)
         self.status = tk.StringVar(self, "New slots start unlocked. Use a separate memory card for testing.")
         self.repair_textures = getattr(r, 'repair_textures', False)
-        if self.repair_textures:
+        self.paint_repairs = getattr(r, "paint_repairs", {})
+        if self.paint_repairs:
+            self.status.set("Apply to workspace to repair wheels and lights on "
+                            + ", ".join(self.paint_repairs) + ". Your paint and tune will stay intact.")
+        elif self.repair_textures:
             self.status.set(f"Car texture index {r.texture_bytes:,} bytes exceeds the read limit. "
                             "Click Apply to workspace, then Save ISO to repair the loader.")
         top = tk.Frame(self, bg="#103139", padx=18, pady=10)
@@ -72,7 +76,7 @@ class EditionWizard(tk.Toplevel):
         self.setup_edition(hp)
         self.setup_import(pc)
         paint = ttk.Frame(self.tabs, padding=12)
-        self.tabs.add(paint, text="  HP2 PC paints  ")
+        self.tabs.add(paint, text="  HP2 PC cars  ")
         self.setup_paint(paint)
         self.tabs.select(paint if import_model == "paint" else pc if import_model else hp)
 
@@ -188,28 +192,49 @@ class EditionWizard(tk.Toplevel):
         self.add_button.pack(fill="x", pady=(4, 0))
 
     def setup_paint(self, tab):
-        self.heading(tab, "1    Import a PC paint design")
+        self.heading(tab, "1    Import an HP2 PC car or paint")
         self.designs = []
         self.paint_bundle = None
         self.paint_id = tk.StringVar(self)
+        self.pc_make = tk.StringVar(self)
+        self.addons = tk.BooleanVar(self, False)
         ttk.Button(tab, text="Choose HP2 PC mod ZIP…", command=self.pick_paint).pack(fill="x", pady=4)
-        self.design = self.field(tab, "PC skin", choices=[])
+        self.design = self.field(tab, "Model / paint", choices=[])
         self.design.bind("<<ComboboxSelected>>", self.paint_selected)
         self.field(tab, "New model ID", self.paint_id)
+        self.pc_brand = self.field(tab, "Make", self.pc_make)
+        self.pc_template = self.field(tab, "HP2 template", choices=self.bases)
+        self.pc_template.current(19)
+        self.pc_template.bind("<<ComboboxSelected>>", self.invalidate_paint)
+        self.pc_extras = ttk.Checkbutton(tab, text="Include PC add-on parts (e.g. light bar)",
+                                        variable=self.addons, command=self.invalidate_paint)
+        self.pc_extras.pack(anchor="w", pady=3)
         self.paint_id.trace_add("write", self.invalidate_paint)
+        self.pc_make.trace_add("write", self.invalidate_paint)
         self.paint_photo = tk.Label(tab, bg="#18272e", fg="#bce8df", image=self.blank, compound="center",
-                                    text="Choose a ZIP containing Cars/<car>/skin.viv", width=400, height=181)
+                                    text="Choose a PC car or skin ZIP", width=400, height=181)
         self.paint_photo.pack(fill="x", pady=5)
-        ttk.Button(tab, text="Preview design", command=self.preview_paint).pack(fill="x")
-        self.note(tab, "M5 and XKR use PS2 models. Colors come from the PC paint swatch. Patrol designs "
-                       "transfer the door artwork. They are playable road cars without police equipment or AI. "
-                       "Other cars show the PC texture only.")
-        self.paint_button = ttk.Button(tab, text="Queue new car  →", command=self.queue_paint, state="disabled")
+        line = ttk.Frame(tab)
+        line.pack(fill="x")
+        ttk.Button(line, text="Build preview", command=self.preview_paint).pack(side="left")
+        for name, angle in (("Front", 32), ("Side", 0), ("Rear", -34)):
+            ttk.Button(line, text=name, width=6, command=lambda a=angle: self.pc_rotate(a)).pack(side="right")
+        self.note(tab, "3D imports use the PC mesh, wheel locations and selected skin. "
+                       "The HP2 template supplies handling and sound. Paint-only packs use the PS2 "
+                       "M5 or XKR body. Patrol designs add a road car without police AI.")
+        self.paint_button = ttk.Button(tab, text="Queue new car  →", state="disabled", command=self.queue_paint)
         self.paint_button.pack(fill="x")
+        self.pc_controls(False)
+
+    def pc_controls(self, enabled):
+        self.pc_brand.configure(state="normal" if enabled else "disabled")
+        self.pc_template.configure(state="readonly" if enabled else "disabled")
+        self.pc_extras.configure(state="normal" if enabled else "disabled")
 
     def pick_paint(self):
         from hp2_pc_paint import catalog
-        path = filedialog.askopenfilename(parent=self, title="HP2 PC paint pack", filetypes=[("PC mod ZIP", "*.zip")])
+        path = filedialog.askopenfilename(parent=self, title="HP2 PC car or paint pack",
+                                          filetypes=[("PC mod ZIP", "*.zip")])
         if not path:
             return
         def done(designs):
@@ -217,19 +242,33 @@ class EditionWizard(tk.Toplevel):
             self.design.configure(values=[d.label for d in designs])
             self.design.current(0)
             self.paint_selected()
-            self.status.set(f"{len(designs)} PC designs found. Preview before queuing.")
-        self.run("Reading PC skins", lambda log: catalog(path), done)
+        self.run("Reading PC cars", lambda log: catalog(path), done)
 
     def paint_selected(self, *_):
+        from hp2_pc_paint import TARGETS
         d = self.designs[self.design.current()]
-        stem = (d.car+d.name.replace("skin", "PC")).upper()[:10]
-        self.paint_id.set(next(stem+suffix for suffix in [""]+list(map(str, range(2, 100)))
-                               if stem+suffix not in self.ids()))
+        self.pc_controls(bool(d.model))
+        stem = d.model.key if d.model else (d.car+d.name.replace("skin", "PC")).upper()[:10]
+        self.pc_make.set(d.model.make if d.model else "")
+        self.addons.set(bool(d.model and d.name == "skincop"))
+        self.pc_template.current(19 if d.model else TARGETS.get(d.car, (19,))[0])
+        candidates = (stem[:12-len(s)]+s for s in [""]+list(map(str, range(2, 100))))
+        self.paint_id.set(next(name for name in candidates if name not in self.ids()))
+        self.status.set((d.model.title or "PC 3D model") if d.model else d.label)
 
     def invalidate_paint(self, *_):
         self.paint_bundle = None
         self.paint_button.configure(state="disabled")
         self.paint_photo.configure(image=self.blank, text="Preview the selected design")
+
+    def pc_image(self, image):
+        from PIL import ImageTk
+        self.paint_image = ImageTk.PhotoImage(image, master=self)
+        self.paint_photo.configure(image=self.paint_image, text="")
+
+    def pc_rotate(self, angle):
+        if self.paint_bundle and not self.busy:
+            self.pc_image(self.render(self.paint_bundle, angle))
 
     def preview_paint(self):
         from hp2_pc_paint import TARGETS, compile_paint
@@ -237,25 +276,28 @@ class EditionWizard(tk.Toplevel):
             return
         key = self.paint_id.get().strip().upper()
         d = self.designs[self.design.current()]
-        if d.car in TARGETS and key in self.ids():
-            self.warn("Choose a new model ID for the PC paint variant.")
+        base, make, extras = self.pc_template.current(), self.pc_make.get(), self.addons.get()
+        if (d.model or d.car in TARGETS) and key in self.ids():
+            self.warn("Choose a new ID to keep the existing car.")
             return
         self.invalidate_paint()
         def work(log):
-            if d.car not in TARGETS:
+            if d.model:
+                from hp2_pc_model import compile_model
+                bundle = compile_model(self.roster, d, key, log, base=base, make=make, addons=extras)
+            elif d.car in TARGETS:
+                bundle = compile_paint(self.roster, d, key, log)
+            else:
                 image = d.decode()
                 image.thumbnail((181, 181))
                 return None, image
-            bundle = compile_paint(self.roster, d, key, log)
-            return bundle, self.render(bundle, 14)
+            return bundle, self.render(bundle, 30)
         def done(result):
-            from PIL import ImageTk
             self.paint_bundle, image = result
-            self.paint_image = ImageTk.PhotoImage(image, master=self)
-            self.paint_photo.configure(image=self.paint_image, text="")
+            self.pc_image(image)
             self.status.set(self.paint_bundle.summary if self.paint_bundle else "View only. No PS2 panel mapping yet.")
             self.paint_button.configure(state="normal" if self.paint_bundle else "disabled")
-        self.run("Building paint preview", work, done)
+        self.run("Building PC preview", work, done)
 
     def queue_paint(self):
         b = self.paint_bundle
@@ -287,13 +329,15 @@ class EditionWizard(tk.Toplevel):
         self.table.delete(*self.table.get_children())
         for k, s in enumerate(self.queue):
             detail = "Saved" if s.keep is not None else f"{self.roster.stock[s.base]} +{s.boost}%"
+            if s.key in self.paint_repairs:
+                detail = "Wheels + lights"
             if s.keep is not None and s.key in self.imports:
                 detail = "New visuals"
             self.table.insert("", "end", iid=str(k), values=(64+k, s.key, detail))
         n = len(self.queue)
         self.summary.set(f"{n} / {MAX_ADDITIONS} extra   •   {64+n} records   •   "
                          f"Est. new profile {self.roster.starters+n}/{self.roster.visible+n}")
-        changed = (self.repair_textures or bool(self.imports) or self.queue != self.roster.current or self.hud.get() != self.roster.plan.debug_hud
+        changed = (bool(self.paint_repairs) or self.repair_textures or bool(self.imports) or self.queue != self.roster.current or self.hud.get() != self.roster.plan.debug_hud
                    or self.easy.get() != self.roster.plan.easy_ai)
         legacy = self.roster.plan.bases and not self.roster.plan.save_code
         self.apply_button.configure(state="normal" if changed or legacy else "disabled")

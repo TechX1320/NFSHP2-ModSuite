@@ -136,7 +136,7 @@ def compile_import(roster, base, key, path, color="Bayside blue", log=print, mak
     return result
 
 
-def finish(roster, base, folder, key, raw, info, preview, image, make, log):
+def finish(roster, base, folder, key, raw, info, preview, image, make, log, *, paint_clone=False, wheel_image=None):
     from car_art import CARS, FRONT, labels
     from hp2_tpk import HP2TexturePack
     from u1bridge.surface import preview_bank, skin_pair
@@ -153,6 +153,12 @@ def finish(roster, base, folder, key, raw, info, preview, image, make, log):
     log("Building car skins, shadows and menu artwork…")
     pack = HP2TexturePack.from_bytes(roster.disc.original(CARS))
     cars = skin_pair(pack, folder, key, skin, image)
+    if paint_clone:
+        from car_materials import lights
+        cars.update(lights(pack, folder, key))
+    if wheel_image is not None:
+        from u1bridge.surface import wheel_texture
+        cars[key+'_TIRE'] = wheel_texture(pack, folder, key, wheel_image)
     menu = labels(roster.disc.original(FRONT), key, make)
     pictures = preview_bank(pack, folder, cars)
     log("Checking the compressed model…")

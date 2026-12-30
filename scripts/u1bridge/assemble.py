@@ -62,6 +62,22 @@ def _planes(groups):
     xyz, ids = np.unique(triangles.reshape(-1, 3), axis=0, return_inverse=True)
     ids = ids.ravel()
     error = np.stack([np.bincount(ids, weights=w.repeat(3)) for w in q.reshape(-1, 12).T], axis=1)
+    # Give the open borders around wheel arches, vents and glass a second
+    # plane perpendicular to the panel. A flat panel alone costs nothing
+    # to collapse even when doing so cuts across a visible curved outline.
+    tri = ids.reshape(-1, 3)
+    src, dst = tri.ravel(), tri[:, [1, 2, 0]].ravel()
+    _, first, counts = np.unique(np.minimum(src,dst)*len(xyz)+np.maximum(src,dst),
+                                 return_index=True, return_counts=True)
+    edges = first[counts == 1]
+    a, b = src[edges], dst[edges]
+    border = np.cross(xyz[b]-xyz[a], normal[edges//3])
+    length = np.linalg.norm(border, axis=1)
+    border /= np.maximum(length, 1e-14)[:,None]
+    plane = np.column_stack((border, -np.sum(border*xyz[a], axis=1)))
+    rim = border[:,:,None] * plane[:,None,:] * (length**2 * .45)[:,None,None]
+    for ends in (a, b):
+        np.add.at(error, ends, rim.reshape(-1,12))
     begins = np.cumsum([len(f)*3 for v, c, f in groups])[:-1]
     return xyz, error, np.split(ids, begins)
 
@@ -130,7 +146,22 @@ def _collapse(pos, rgb, faces, clusters):
     # A source vertex belongs to exactly one common cluster.
     mapped = np.empty(len(rgb), dtype=np.int64)
     mapped[ids[faces]] = clusters
-    used, inverse = np.unique(mapped[ids], return_inverse=True)
+    # A geometric point can occur on opposite sides of a UV seam. Group
+    # attributes only along actually collapsed edges in this material.
+    local = faces.reshape(-1, 3)
+    point = mapped[ids]
+    left, right = local.ravel(), local[:, [1, 2, 0]].ravel()
+    mask = point[left] == point[right]
+    left, right = left[mask], right[mask]
+    chart = np.arange(len(ids))
+    while len(left):
+        a, b = chart[left], chart[right]
+        if np.array_equal(a, b):
+            break
+        np.minimum.at(chart, np.maximum(a,b), np.minimum(a,b))
+        chart = chart[chart]
+    components, inverse = np.unique(chart, return_inverse=True)
+    used = point[components]
     count = np.bincount(inverse)
 
     def mean(v):
@@ -194,8 +225,7 @@ def _alias(s, old, new):
 
 
 def _rename(geo, old, new):
-    # Names are fixed fields. Change the model keys only. Material hashes
-    # still refer to the original global texture and lighting libraries.
+    # Rename fixed-length model keys after rebinding private materials.
     for s in geo.solids():
         name = _alias(s.full_name, old, new)
         h = bytearray(s.header)
@@ -283,7 +313,7 @@ def build(pc, tex, template_name, raw, key, color, log=print, *, surface=None, c
         # together to the PS2 template's ground plane, without stretching.
         a = lo + (0, 0, fit.shift)
         b = hi + (0, 0, fit.shift)
-    built, counts, caches = {}, {}, {}
+    built, caches = {}, {}
     mirror_names = [template_name+"_SIDE_MIRROR_"+side for side in ("LEFT", "RIGHT")]
     can_fit_mirrors = all(n in {s.full_name for s in geo.solids()} for n in mirror_names)
     for solid in geo.solids():
@@ -318,6 +348,12 @@ def build(pc, tex, template_name, raw, key, color, log=print, *, surface=None, c
                 normals = part.normal / np.maximum(scale, 1e-6)
                 normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-8)
             for mat in part.materials:
+                # M2011 uses a translucent lens over its detailed reflector.
+                # The target skin is opaque, so drawing the lens as white paint
+                # completely hides the source headlight.
+                if (part.name.upper().removesuffix('_A') == 'SKYLINE_KIT00_HEADLIGHT' and mat.texture in GLASS
+                        and any(m.texture == core.bhash('SKYLINE_TIRE') for m in part.materials)):
+                    continue
                 tris = _triangles(part, mat)
                 if len(tris):
                     attributes = atlas.attributes(part, mat, wheel, mat.texture in GLASS)
@@ -337,15 +373,37 @@ def build(pc, tex, template_name, raw, key, color, log=print, *, surface=None, c
                             continue
                     groups.append((pos, data, tris))
         built[solid.full_name] = (groups, max(12, solid.counts()[3]), caches.setdefault(tuple(sources), {}))
+    label = f"{name} • {len(body)} parts • {len(textures)} source maps"
+    return emit(raw, template_name, key, built, label, log)
+
+
+def emit(raw, template_name, key, built, label, log, *, separate_tire=False):
+    from car_materials import bind_parts
+    counts = {}
     # Stay within the existing PS2 streaming budget. Retry smaller as needed.
-    for factor in (1., .86, .62, .42, .28):
+    for factor in (1., .91, .825, .79, .66, .62, .42, .28):
         geo = core.read_geometry(raw)
         bind_skins(geo, template_name, key, mirrors=True)
+        bind_parts(geo, template_name, key)
         for solid in sorted(geo.solids(), key=lambda s: -s.counts()[3]):
             if solid.full_name in built:
                 groups, budget, cache = built[solid.full_name]
                 log(f"Compiling {solid.full_name}…")
-                counts[solid.full_name] = _rebuild(geo, solid, groups, max(12, int(budget*factor)), cache, key+"_SKIN1")
+                wheel = separate_tire and "_TIRE_" in solid.full_name
+                skin = key+("_TIRE" if wheel else "_SKIN1")
+                # Spend the most triangles on the close-up car. Retain all
+                # distance meshes and keep the original streaming allocation.
+                scale = {'A': 1.46, 'B': .68, 'C': .62, 'D': .64}.get(solid.full_name[-1], 1.)
+                if '_TIRE_' in solid.full_name and scale > 1:
+                    scale = 1.18
+                limit = max(12, int(budget*scale*factor))
+                counts[solid.full_name] = _rebuild(geo, solid, groups, limit, cache, skin)
+            elif any(t in solid.full_name for t in ('_SIDE_MIRROR_', '_LICENSE_PLATE_')):
+                # The source already contains these parts. Keep the named
+                # attachment for the engine but retire its template geometry.
+                points = np.array([[0.,0.,.2], [.001,0.,.2], [0.,.001,.2]])
+                data = np.tile((.5,.5,.5,.5,.5,0.,0.,1.), (3,1))
+                _rebuild(geo, solid, [(points, data, np.array([[0,1,2]]))], 1, {}, key+'_SKIN1')
         _rename(geo, template_name, key)
         while geo.items[-1][0] == "raw" and geo.items[-1][1][:4] == bytes(4) and not any(geo.items[-1][1][8:]):
             geo.items.pop()
@@ -358,6 +416,6 @@ def build(pc, tex, template_name, raw, key, color, log=print, *, surface=None, c
             if core.write_geometry(check) != out or any(s.name_hash != core.bhash(s.full_name) for s in check.solids()):
                 raise ValueError("The compiled car failed model-name or geometry verification.")
             preview = _preview(check, key)
-            return out, (f"{name} • {len(body)} parts • {len(counts)} meshes • "
-                         f"{len(preview):,} close-up triangles • {len(textures)} source maps • PS2 skin"), preview
+            return out, (f"{label} • {len(counts)} meshes • "
+                         f"{len(preview):,} close-up triangles • PS2 skin"), preview
     raise ValueError("Could not fit this vehicle within the PS2 template budget. Try a larger template.")

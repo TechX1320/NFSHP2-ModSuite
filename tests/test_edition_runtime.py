@@ -294,6 +294,16 @@ def _exercise_wizard(tmp_path, monkeypatch):
         dlg.design.current(0)
         dlg.paint_selected()
         assert dlg.paint_id.get() == "XKRPCCOP" and not errors
+        assert dlg.pc_template.instate(["disabled"])
+        from hp2_pc_model import Source
+        model = Source(b"", b"", (), "Test car", "C7Z06", "Chevrolet")
+        dlg.designs = [Design("test", "skin02", b"", None, "Red", model)]
+        dlg.design.configure(values=[dlg.designs[0].label])
+        dlg.design.current(0)
+        dlg.paint_selected()
+        assert dlg.paint_id.get() == "C7Z06" and dlg.pc_make.get() == "Chevrolet"
+        assert dlg.pc_template.current() == 19 and dlg.pc_template.instate(["!disabled"])
+        assert not dlg.addons.get() and dlg.paint_button.instate(["disabled"])
         dlg.close()
         assert len(received) == 2
     finally:
